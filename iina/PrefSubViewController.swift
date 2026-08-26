@@ -52,16 +52,36 @@ class PrefSubViewController: PreferenceViewController, PreferenceWindowEmbeddabl
   @IBOutlet weak var subOverrideLevelText: NSTextField!
   @IBOutlet weak var subOverrideLevelDescriptiveText: NSTextField!
 
+  @IBOutlet weak var subPosTextField: NSTextField!
+  @IBOutlet weak var subPosSegmentedControl: NSSegmentedControl!
+
   override func viewDidLoad() {
     super.viewDidLoad()
 
 #if MACOS_13_AVAILABLE
     if #available(macOS 13.0, *) {
       [subColorWell, subBackgroundColorWell, subBorderColorWell, subShadowColorWell].forEach {
-        $0.colorWellStyle = .expanded
+        $0?.colorWellStyle = .expanded
       }
     }
 #endif
+
+    // Add clear buttons next to background and border color wells
+    let bgClearBtn = NSButton(image: NSImage(named: NSImage.stopProgressFreestandingTemplateName)!, target: self, action: #selector(clearBgColor(_:)))
+    bgClearBtn.isBordered = false
+    bgClearBtn.toolTip = NSLocalizedString("Clear Color", comment: "")
+    bgClearBtn.translatesAutoresizingMaskIntoConstraints = false
+    subBackgroundColorWell.superview?.addSubview(bgClearBtn)
+    Utility.quickConstraints(["H:[well]-[clear(16)]"], ["well": subBackgroundColorWell, "clear": bgClearBtn])
+    bgClearBtn.centerYAnchor.constraint(equalTo: subBackgroundColorWell.centerYAnchor).isActive = true
+
+    let borderClearBtn = NSButton(image: NSImage(named: NSImage.stopProgressFreestandingTemplateName)!, target: self, action: #selector(clearBorderColor(_:)))
+    borderClearBtn.isBordered = false
+    borderClearBtn.toolTip = NSLocalizedString("Clear Color", comment: "")
+    borderClearBtn.translatesAutoresizingMaskIntoConstraints = false
+    subBorderColorWell.superview?.addSubview(borderClearBtn)
+    Utility.quickConstraints(["H:[well]-[clear(16)]"], ["well": subBorderColorWell, "clear": borderClearBtn])
+    borderClearBtn.centerYAnchor.constraint(equalTo: subBorderColorWell.centerYAnchor).isActive = true
 
     let defaultEncoding = Preference.string(for: .defaultEncoding)
     for encoding in AppData.encodings {
@@ -81,9 +101,48 @@ class PrefSubViewController: PreferenceViewController, PreferenceWindowEmbeddabl
     refreshSubSources()
     refreshSubSourceAccessoryView()
 
+    // Establish initial programmatic bindings for both primary and secondary sub settings
+    subOverrideLevelSegmentedControlAction(subOverrideLevelSegmentedControl)
+    subPosSegmentedControlAction(subPosSegmentedControl)
+
     NotificationCenter.default.addObserver(forName: .iinaPluginChanged, object: nil, queue: .main) { [unowned self] _ in
       self.refreshSubSources()
     }
+  }
+
+  @IBAction func subColorAction(_ sender: AnyObject) {
+    if let cw = sender as? NSColorWell {
+      Preference.set(cw.color.mpvColorString, for: .subTextColorString)
+      PlayerCore.active.setSubTextColor(cw.color.mpvColorString)
+    }
+  }
+
+  @IBAction func subBackgroundColorAction(_ sender: AnyObject) {
+    if let cw = sender as? NSColorWell {
+      Preference.set(cw.color.mpvColorString, for: .subBgColorString)
+      PlayerCore.active.setSubTextBgColor(cw.color.mpvColorString)
+    }
+  }
+
+  @objc func clearBgColor(_ sender: AnyObject) {
+    let clearColor = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
+    subBackgroundColorWell.color = .clear
+    Preference.set(clearColor, for: .subBgColorString)
+    PlayerCore.active.setSubTextBgColor(clearColor)
+  }
+
+  @IBAction func subBorderColorAction(_ sender: AnyObject) {
+    if let cw = sender as? NSColorWell {
+      Preference.set(cw.color.mpvColorString, for: .subBorderColorString)
+      PlayerCore.active.setSubTextBorderColor(cw.color.mpvColorString)
+    }
+  }
+
+  @objc func clearBorderColor(_ sender: AnyObject) {
+    let clearColor = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
+    subBorderColorWell.color = .clear
+    Preference.set(clearColor, for: .subBorderColorString)
+    PlayerCore.active.setSubTextBorderColor(clearColor)
   }
 
   @IBAction func chooseSubFontAction(_ sender: AnyObject) {
@@ -184,6 +243,13 @@ class PrefSubViewController: PreferenceViewController, PreferenceWindowEmbeddabl
     subOverrideLevelSlider.bind(.value, to: UserDefaults.standard, withKeyPath: keyPath, options: [.valueTransformer: ASSOverrideLevelValueTransformer()])
     subOverrideLevelText.bind(.value, to: UserDefaults.standard, withKeyPath: keyPath, options: [.valueTransformer: ASSOverrideLevelTextTransformer()])
     subOverrideLevelDescriptiveText.bind(.value, to: UserDefaults.standard, withKeyPath: keyPath, options: [.valueTransformer: ASSOverrideLevelDescriptiveTextTransformer()])
+  }
+
+  @IBAction func subPosSegmentedControlAction(_ sender: NSSegmentedControl) {
+    let keyPath = sender.selectedSegment == 0 ? PK.subPos.rawValue : PK.secondarySubPos.rawValue
+    subPosTextField.bind(.value, to: UserDefaults.standard,
+                         withKeyPath: keyPath,
+                         options: [.continuouslyUpdatesValue: true])
   }
 }
 

@@ -90,7 +90,6 @@ class KeyBindingDataLoader {
     ("sub-delay", .num),
     ("sub-pos", .num),
     ("sub-scale", .num),
-    ("sub-visibility", .bool),
     ("---", .separator),
     ("fullscreen", .bool),
     ("ontop", .bool),

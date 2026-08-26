@@ -71,7 +71,7 @@ class JSPluginSub {
       }
       let api = plugin.apis["subtitle"] as! JavascriptAPISubtitle
       return search(api: api, id: provider.id).then { subs in
-        self.showSubSelectWindow(with: subs)
+        self.showSubSelectWindow(with: subs, source: provider.name)
       }
     }
 
@@ -94,7 +94,7 @@ class JSPluginSub {
       }
     }
 
-    func showSubSelectWindow(with subs: [Subtitle]) -> Promise<[Subtitle]> {
+    func showSubSelectWindow(with subs: [Subtitle], source: String) -> Promise<[Subtitle]> {
       return Promise { resolver in
         // return when found 0 or 1 sub
         if subs.count <= 1 {
@@ -111,7 +111,7 @@ class JSPluginSub {
         subChooseViewController.userCanceledAction = {
           resolver.reject(OnlineSubtitle.CommonError.canceled)
         }
-        PlayerCore.active.sendOSD(.foundSub(subs.count), autoHide: false, accessoryView: subChooseViewController.view)
+        PlayerCore.active.sendOSD(.foundSub(subs.count, source), autoHide: false, accessoryView: subChooseViewController.view)
         subChooseViewController.tableView.reloadData()
       }
     }

@@ -93,7 +93,17 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
     }
   }
 
-  var currentTab: TabViewType = .video
+  var currentTab: TabViewType {
+    get {
+      if let name = Preference.string(for: .lastQuickSettingTab) {
+        return TabViewType(name: name) ?? .sub
+      }
+      return .sub
+    }
+    set {
+      Preference.set(newValue.name, for: .lastQuickSettingTab)
+    }
+  }
 
   var observers: [NSObjectProtocol] = []
 
@@ -228,6 +238,17 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
       view.superview?.superview?.layer?.cornerRadius = 4
     }
 
+    // Add extract subtitle button column to subtitle table views
+    for tableView in [subTableView!, secSubTableView!] {
+      let extractColumn = NSTableColumn(identifier: .extractSubtitle)
+      extractColumn.width = 20
+      extractColumn.minWidth = 20
+      extractColumn.maxWidth = 20
+      extractColumn.title = ""
+      extractColumn.resizingMask = []
+      tableView.addTableColumn(extractColumn)
+    }
+
     // Color Wells
     if #available(macOS 13.0, *) {
       subTextColorWell = NSColorWell(style: .minimal)
@@ -238,12 +259,22 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
       subTextBgColorWell = RoundedColorWell()
       subTextBorderColorWell = RoundedColorWell()
     }
-    [(subTextColorWellContainer, subTextColorWell),
-     (subTextBgColorWellContainer, subTextBgColorWell),
-     (subTextBorderColorWellContainer, subTextBorderColorWell)].forEach { (view, well) in
+    [(subTextColorWellContainer, subTextColorWell, nil),
+     (subTextBgColorWellContainer, subTextBgColorWell, #selector(clearSubTextBgColorAction(_:))),
+     (subTextBorderColorWellContainer, subTextBorderColorWell, #selector(clearSubTextBorderColorAction(_:)))].forEach { (view, well, clearAction) in
       well.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(well)
-      Utility.quickConstraints(["H:|[v]|", "V:|[v]|"], ["v": well])
+      
+      if let clearAction = clearAction {
+        let clearBtn = NSButton(image: NSImage(named: NSImage.stopProgressFreestandingTemplateName)!, target: self, action: clearAction)
+        clearBtn.isBordered = false
+        clearBtn.toolTip = NSLocalizedString("Clear Color", comment: "")
+        clearBtn.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(clearBtn)
+        Utility.quickConstraints(["H:|[well]-[clear(16)]|", "V:|[well]|", "V:|[clear]|"], ["well": well, "clear": clearBtn])
+      } else {
+        Utility.quickConstraints(["H:|[v]|", "V:|[v]|"], ["v": well])
+      }
     }
     
     // Wire color wells to IBAction handlers
@@ -273,7 +304,7 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
     withAllTableViews { tableView, _ in tableView.backgroundColor = NSColor(named: .sidebarTableBackground)! }
 
     if pendingSwitchRequest == nil {
-      updateTabActiveStatus()
+      switchToTab(currentTab)
     } else {
       switchToTab(pendingSwitchRequest!)
       pendingSwitchRequest = nil
@@ -638,6 +669,48 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
     return nil
   }
 
+  func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    guard let tableColumn = tableColumn else { return nil }
+
+    // For existing columns, use the XIB prototype cell views
+    guard tableColumn.identifier == .extractSubtitle else {
+      return tableView.makeView(withIdentifier: tableColumn.identifier, owner: self)
+    }
+
+    // Only show extract button for embedded (non-external) subtitle tracks, not for the "None" row
+    guard (tableView == subTableView || tableView == secSubTableView), row > 0 else {
+      return NSView()  // Empty view for row 0 ("None")
+    }
+    let track = player.info.subTracks[at: row - 1]
+    guard let track = track, !track.isExternal else {
+      return NSView()  // Empty view for external tracks
+    }
+
+    let cellView = NSTableCellView()
+    let button = NSButton()
+    button.bezelStyle = .inline
+    button.isBordered = false
+    button.image = NSImage(named: NSImage.shareTemplateName)
+    button.imagePosition = .imageOnly
+    button.imageScaling = .scaleProportionallyDown
+    button.contentTintColor = .secondaryLabelColor
+    button.translatesAutoresizingMaskIntoConstraints = false
+    button.target = self
+    button.action = #selector(extractSubtitleAction(_:))
+    button.tag = row - 1  // Index into subTracks array
+    button.toolTip = "Extract subtitle to file"
+    button.setContentHuggingPriority(.required, for: .horizontal)
+
+    cellView.addSubview(button)
+    NSLayoutConstraint.activate([
+      button.centerXAnchor.constraint(equalTo: cellView.centerXAnchor),
+      button.centerYAnchor.constraint(equalTo: cellView.centerYAnchor),
+      button.widthAnchor.constraint(equalToConstant: 16),
+      button.heightAnchor.constraint(equalToConstant: 16)
+    ])
+    return cellView
+  }
+
   func tableViewSelectionDidChange(_ notification: Notification) {
     withAllTableViews { (view, type) in
       if view.numberOfSelectedRows > 0 {
@@ -656,6 +729,75 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
     block(subTableView, .sub)
     block(secSubTableView, .secondSub)
     block(videoTableView, .video)
+  }
+
+  // MARK: - Subtitle Extraction
+
+  @objc func extractSubtitleAction(_ sender: NSButton) {
+    let trackIndex = sender.tag
+    guard let track = player.info.subTracks[at: trackIndex] else { return }
+    guard !track.isExternal else { return }
+    guard let videoURL = player.info.currentURL, !player.info.isNetworkResource else {
+      Utility.showAlert("sub.no_selected")
+      return
+    }
+    guard let ffIndex = track.ffIndex else {
+      Logger.log("Cannot extract subtitle: ff-index not available for track \(track.id)", level: .error)
+      return
+    }
+
+    // Determine output file extension based on codec
+    let ext: String
+    switch track.codec?.lowercased() {
+    case "subrip", "srt":
+      ext = "srt"
+    case "ass", "ssa":
+      ext = "ass"
+    case "webvtt", "vtt":
+      ext = "vtt"
+    case "mov_text", "tx3g":
+      ext = "srt"  // Convert to SRT as it's more widely supported
+    case "dvd_subtitle", "dvdsub":
+      ext = "sub"
+    case "hdmv_pgs_subtitle", "pgssub":
+      ext = "sup"
+    default:
+      ext = "srt"  // Default to SRT
+    }
+
+    // Build output filename: VideoName.TrackLang.srt (or .ass, etc.)
+    let videoDir = videoURL.deletingLastPathComponent()
+    let videoBaseName = videoURL.deletingPathExtension().lastPathComponent
+    let langSuffix = track.lang ?? "und"
+    let trackIdSuffix = track.id
+    let outputFileName = "\(videoBaseName).\(langSuffix).\(trackIdSuffix).\(ext)"
+    let outputURL = videoDir.appendingPathComponent(outputFileName)
+
+    // Perform extraction on a background queue
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      guard let self = self else { return }
+
+      let success = FFmpegController.extractSubtitle(
+        fromFile: videoURL.path,
+        streamIndex: Int32(ffIndex),
+        toOutputPath: outputURL.path
+      )
+
+      DispatchQueue.main.async {
+        if success {
+          self.player.sendOSD(.custom("Subtitle extracted: \(outputFileName)"))
+          Logger.log("Successfully extracted subtitle track \(track.id) to \(outputURL.path)")
+        } else {
+          Logger.log("Failed to extract subtitle track \(track.id)", level: .error)
+          let alert = NSAlert()
+          alert.messageText = "Subtitle Extraction Failed"
+          alert.informativeText = "Could not extract the subtitle track. The codec may not support direct extraction."
+          alert.alertStyle = .warning
+          alert.addButton(withTitle: "OK")
+          alert.runModal()
+        }
+      }
+    }
   }
 
   // MARK: - Actions
@@ -1060,6 +1202,18 @@ class QuickSettingViewController: NSViewController, NSTableViewDataSource, NSTab
 
   @IBAction func subTextBgColorAction(_ sender: AnyObject) {
     player.setSubTextBgColor(subTextBgColorWell.color.mpvColorString)
+  }
+
+  @objc func clearSubTextBgColorAction(_ sender: AnyObject) {
+    let clearColor = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
+    subTextBgColorWell.color = .clear
+    player.setSubTextBgColor(clearColor)
+  }
+
+  @objc func clearSubTextBorderColorAction(_ sender: AnyObject) {
+    let clearColor = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
+    subTextBorderColorWell.color = .clear
+    player.setSubTextBorderColor(clearColor)
   }
 
   @IBAction func subFontAction(_ sender: AnyObject) {

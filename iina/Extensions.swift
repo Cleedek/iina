@@ -736,6 +736,7 @@ extension NSUserInterfaceItemIdentifier {
   static let trackName = NSUserInterfaceItemIdentifier("TrackName")
   static let key = NSUserInterfaceItemIdentifier("Key")
   static let value = NSUserInterfaceItemIdentifier("Value")
+  static let extractSubtitle = NSUserInterfaceItemIdentifier("ExtractSubtitle")
 }
 
 extension NSAppearance {

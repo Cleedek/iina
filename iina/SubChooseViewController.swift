@@ -15,33 +15,267 @@ class SubChooseViewController: NSViewController {
 
   @IBOutlet weak var tableView: NSTableView!
   @IBOutlet weak var downloadBtn: NSButton!
+  @IBOutlet weak var cancelBtn: NSButton!
+  @IBOutlet weak var instructionLabel: NSTextField!
 
-  var subtitles: [OnlineSubtitle] = []
+  var subtitles: [OnlineSubtitle] = [] {
+    didSet {
+      let langs = Set(subtitles.compactMap { $0.language ?? $0.getDescription().left.components(separatedBy: " ").first })
+      availableLanguages = Array(langs).sorted()
+      if let filter = languageFilter {
+        setupLanguageSegmentedControl()
+      }
+      filteredSubtitles = subtitles
+      tableView?.reloadData()
+    }
+  }
+
+  var filteredSubtitles: [OnlineSubtitle] = []
 
   var userDoneAction: (([OnlineSubtitle]) -> Void)?
   var userCanceledAction: (() -> Void)?
 
   var context: Any?
 
+  private var searchField: NSSearchField!
+  private var sortMenu: NSPopUpButton!
+
+  var searchTerm: String?
+
+  private var languageFilter: NSSegmentedControl!
+  private var rowStepper: NSStepper!
+  private var rowLabel: NSTextField!
+  private var availableLanguages: [String] = []
+
+  private enum SortOrder: Int {
+    case relevance = 0
+    case newest = 1
+    case oldest = 2
+    case downloads = 3
+  }
+
   override func viewDidLoad() {
-    super.viewDidLoad()
-
-    if let scrollView = tableView.enclosingScrollView {
-      scrollView.wantsLayer = true
-      scrollView.layer?.cornerRadius = 6
-    }
-
+    // 1. Basic Setup (Allow IINA to manage view frame for windowed mode compatibility)
     tableView.delegate = self
     tableView.dataSource = self
-
-    // Download subtitle when table view row is double clicked
     tableView.target = self
     tableView.doubleAction = #selector(downloadBtnAction(_:))
+
+    // 2. Create Search UI
+    searchField = NSSearchField()
+    searchField.placeholderString = NSLocalizedString("Filter subtitles...", comment: "")
+    searchField.target = self
+    searchField.action = #selector(updateFilteredItems)
+    searchField.translatesAutoresizingMaskIntoConstraints = false
+    
+    // Style search field to be less rounded (4px corner radius)
+    if let searchCell = searchField.cell as? NSSearchFieldCell {
+      searchCell.bezelStyle = .squareBezel
+      searchField.wantsLayer = true
+      searchField.layer?.cornerRadius = 4
+    }
+    view.addSubview(searchField)
+
+    // Restore Sorting Dropdown
+    sortMenu = NSPopUpButton()
+    sortMenu.addItems(withTitles: [
+      NSLocalizedString("Relevance", comment: ""),
+      NSLocalizedString("Newest First", comment: ""),
+      NSLocalizedString("Oldest First", comment: ""),
+      NSLocalizedString("Most Downloaded", comment: "")
+    ])
+    sortMenu.translatesAutoresizingMaskIntoConstraints = false
+    sortMenu.action = #selector(sortMenuAction(_:))
+    view.addSubview(sortMenu)
+
+    // 3. Deactivate conflicting XIB constraints
+    let repositioningViews: Set<NSView> = Set([instructionLabel, tableView.enclosingScrollView, downloadBtn, cancelBtn].compactMap { $0 })
+    view.constraints.forEach { constraint in
+      if let first = constraint.firstItem as? NSView, repositioningViews.contains(first) {
+        constraint.isActive = false
+      }
+      if let second = constraint.secondItem as? NSView, repositioningViews.contains(second) {
+        constraint.isActive = false
+      }
+    }
+
+    // 4. Create Language Filter (Chips)
+    languageFilter = NSSegmentedControl()
+    languageFilter.segmentStyle = .roundRect
+    languageFilter.trackingMode = .selectOne
+    languageFilter.translatesAutoresizingMaskIntoConstraints = false
+    languageFilter.target = self
+    languageFilter.action = #selector(languageFilterAction(_:))
+    view.addSubview(languageFilter)
+
+    // 5. Create Row Stepper & Label
+    rowStepper = NSStepper()
+    rowStepper.minValue = 1
+    rowStepper.maxValue = 20
+    rowStepper.increment = 1
+    rowStepper.value = Double(Preference.integer(for: .onlineSubRowCount) ?? 5)
+    rowStepper.target = self
+    rowStepper.action = #selector(rowStepperAction(_:))
+    rowStepper.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(rowStepper)
+
+    rowLabel = NSTextField(labelWithString: "Rows: \(Int(rowStepper.value))")
+    rowLabel.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(rowLabel)
+
+    // 6. Layout
+    downloadBtn.translatesAutoresizingMaskIntoConstraints = false
+    cancelBtn.translatesAutoresizingMaskIntoConstraints = false
+    instructionLabel.isHidden = true
+
+    NSLayoutConstraint.activate([
+      // First Row: Search, Stepper, Label, Sort
+      searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
+      searchField.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+      searchField.heightAnchor.constraint(equalToConstant: 24),
+      
+      rowStepper.leadingAnchor.constraint(equalTo: searchField.trailingAnchor, constant: 8),
+      rowStepper.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+      
+      rowLabel.leadingAnchor.constraint(equalTo: rowStepper.trailingAnchor, constant: 4),
+      rowLabel.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+
+      sortMenu.leadingAnchor.constraint(equalTo: rowLabel.trailingAnchor, constant: 8),
+      sortMenu.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+      sortMenu.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
+      sortMenu.widthAnchor.constraint(equalToConstant: 130),
+
+      // Second Row: Language Filter
+      languageFilter.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
+      languageFilter.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
+      languageFilter.heightAnchor.constraint(equalToConstant: 24),
+
+      // Buttons (Bottom right)
+      downloadBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+      downloadBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
+      cancelBtn.trailingAnchor.constraint(equalTo: downloadBtn.leadingAnchor, constant: -12),
+      cancelBtn.centerYAnchor.constraint(equalTo: downloadBtn.centerYAnchor)
+    ])
+
+    if let scrollView = tableView.enclosingScrollView {
+      scrollView.translatesAutoresizingMaskIntoConstraints = false
+      // Keep the 4px radius inside the results card
+      scrollView.wantsLayer = true
+      scrollView.layer?.cornerRadius = 4
+      NSLayoutConstraint.activate([
+        scrollView.topAnchor.constraint(equalTo: languageFilter.bottomAnchor, constant: 8),
+        scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
+        scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
+        scrollView.bottomAnchor.constraint(equalTo: downloadBtn.topAnchor, constant: -12),
+        scrollView.heightAnchor.constraint(equalToConstant: CGFloat(Int(rowStepper.value) * 50))
+      ])
+    }
+
+    updateFilteredItems()
+  }
+
+  override func viewDidAppear() {
+    super.viewDidAppear()
+    // Focused
+    searchField.becomeFirstResponder()
+  }
+
+  private func setupLanguageSegmentedControl() {
+    let savedFilter = Preference.string(for: .onlineSubLanguageFilter) ?? "All"
+    languageFilter.segmentCount = availableLanguages.count + 1
+    
+    languageFilter.setLabel(NSLocalizedString("All", comment: ""), forSegment: 0)
+    var selectedSegment = 0
+    
+    for (i, lang) in availableLanguages.enumerated() {
+      let index = i + 1
+      languageFilter.setLabel(lang, forSegment: index)
+      if lang == savedFilter {
+        selectedSegment = index
+      }
+    }
+    languageFilter.selectedSegment = selectedSegment
+  }
+
+  @objc private func languageFilterAction(_ sender: Any) {
+    let selected = languageFilter.selectedSegment
+    let filter = selected == 0 ? "All" : availableLanguages[selected - 1]
+    Preference.set(filter, for: .onlineSubLanguageFilter)
+    updateFilteredItems()
+  }
+
+  @objc private func rowStepperAction(_ sender: Any) {
+    let rows = Int(rowStepper.value)
+    rowLabel.stringValue = "Rows: \(rows)"
+    Preference.set(rows, for: .onlineSubRowCount)
+    
+    // Update scrollview height constraint
+    if let scrollView = tableView.enclosingScrollView {
+      for constraint in scrollView.constraints {
+        if constraint.firstAttribute == .height {
+          constraint.constant = CGFloat(rows * 50)
+        }
+      }
+    }
+    
+    // Force OSD stack view to re-layout since our intrinsic size changed
+    view.invalidateIntrinsicContentSize()
+    view.superview?.layoutSubtreeIfNeeded()
+  }
+
+  @objc private func sortMenuAction(_ sender: Any) {
+    updateFilteredItems()
+  }
+
+  @objc func updateFilteredItems() {
+    let query = searchField.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
+    
+    // 1. Language Filter
+    var list = subtitles
+    if languageFilter.segmentCount > 0 && languageFilter.selectedSegment > 0 {
+      let selectedLang = availableLanguages[languageFilter.selectedSegment - 1]
+      list = list.filter { sub in
+        let lang = sub.language ?? sub.getDescription().left.components(separatedBy: " ").first
+        return lang == selectedLang
+      }
+    }
+
+    // 2. Search Query
+    if !query.isEmpty {
+      list = list.filter { sub in
+        let (name, left, right) = sub.getDescription()
+        return name.lowercased().contains(query)
+          || left.lowercased().contains(query)
+          || right.lowercased().contains(query)
+      }
+    }
+
+    let target = searchTerm ?? ""
+    let order = SortOrder(rawValue: sortMenu.indexOfSelectedItem) ?? .relevance
+
+    switch order {
+    case .relevance:
+      list.sort { $0.matchScore(against: target) > $1.matchScore(against: target) }
+    case .newest:
+      list.sort { ($0.uploadDate ?? Date.distantPast) > ($1.uploadDate ?? Date.distantPast) }
+    case .oldest:
+      list.sort { ($0.uploadDate ?? Date.distantFuture) < ($1.uploadDate ?? Date.distantFuture) }
+    case .downloads:
+      list.sort { ($0.downloadCount ?? 0) > ($1.downloadCount ?? 0) }
+    }
+    
+    filteredSubtitles = list
+    tableView.reloadData()
+    
+    // Do not update instructionLabel.stringValue to avoid duplicate info
   }
 
   @IBAction func downloadBtnAction(_ sender: Any) {
     guard let userDoneAction = userDoneAction else { return }
-    userDoneAction(tableView.selectedRowIndexes.map { subtitles[$0] })
+    let selectedSubs = tableView.selectedRowIndexes.compactMap { index -> OnlineSubtitle? in
+      return filteredSubtitles[index]
+    }
+    userDoneAction(selectedSubs)
     PlayerCore.active.hideOSD()
     context = nil
   }
@@ -58,19 +292,31 @@ class SubChooseViewController: NSViewController {
 extension SubChooseViewController: NSTableViewDelegate, NSTableViewDataSource {
 
   func numberOfRows(in tableView: NSTableView) -> Int {
-    return subtitles.count
-  }
-
-  func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
-    let (name, left, right) = subtitles[row].getDescription()
-    return ["name": name, "left": left, "right": right]
+    return filteredSubtitles.count
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    return tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "SubCell"), owner: self)
+    let sub = filteredSubtitles[row]
+    let cell = tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "SubCell"), owner: self) as? NSTableCellView
+    let (name, left, right) = sub.getDescription()
+    cell?.objectValue = ["name": name, "left": left, "right": right]
+    return cell
+  }
+
+  func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+    return 50
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
+    downloadBtn.isEnabled = tableView.selectedRow != -1
+  }
+}
+
+
+extension SubChooseViewController: NSSearchFieldDelegate {
+  func controlTextDidChange(_ obj: Notification) {
+    updateFilteredItems()
+    tableView.deselectAll(nil)
     downloadBtn.isEnabled = tableView.selectedRow != -1
   }
 }

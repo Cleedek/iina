@@ -406,11 +406,28 @@ extension MainMenuActionHandler {
     player.isSearchingOnlineSubtitle = true
     OnlineSubtitle.search(forFile: url, player: player, providerID: sender.representedObject as? String) { urls in
       if urls.isEmpty {
-        self.player.sendOSD(.foundSub(0))
+        self.player.sendOSD(.foundSub(0, "Shooter"))
       } else {
-        for url in urls {
-          Logger.log("Saved subtitle to \(url.path)")
-          self.player.loadExternalSubFile(url)
+        for subUrl in urls {
+          Logger.log("Saved subtitle to \(subUrl.path)")
+          self.player.loadExternalSubFile(subUrl)
+          
+          // Auto-save subtitle to video folder with matching filename + .srt
+          if url.isFileURL {
+            let videoDir = url.deletingLastPathComponent()
+            let videoBaseName = url.deletingPathExtension().lastPathComponent
+            let destURL = videoDir.appendingPathComponent(videoBaseName + ".srt")
+            do {
+              // Remove existing file to allow overwrite
+              if FileManager.default.fileExists(atPath: destURL.path) {
+                try FileManager.default.removeItem(at: destURL)
+              }
+              try FileManager.default.copyItem(at: subUrl, to: destURL)
+              Logger.log("Auto-saved subtitle to \(destURL.path)")
+            } catch {
+              Logger.log("Failed to auto-save subtitle: \(error.localizedDescription)", level: .error)
+            }
+          }
         }
         self.player.sendOSD(.downloadedSub(
           urls.map({ $0.lastPathComponent }).joined(separator: "\n")

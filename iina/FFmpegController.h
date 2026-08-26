@@ -66,4 +66,17 @@
 
 + (nullable NSDictionary *)probeVideoInfoForFile:(nonnull NSString *)file;
 
+/// Extract an embedded subtitle track from a video file and write it to the given output path.
+///
+/// This method opens the file, locates the subtitle stream at the given index, and remuxes
+/// it into a standalone subtitle file. The output format is inferred from the output path extension.
+/// - Parameters:
+///   - file: Path to the input video file.
+///   - streamIndex: The index of the subtitle stream within the container (0-based across all streams).
+///   - outputPath: The destination path for the extracted subtitle file.
+/// - Returns: YES on success, NO on failure.
++ (BOOL)extractSubtitleFromFile:(nonnull NSString *)file
+                    streamIndex:(int)streamIndex
+                   toOutputPath:(nonnull NSString *)outputPath;
+
 @end

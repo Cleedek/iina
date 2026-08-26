@@ -55,9 +55,15 @@ class OnlineSubtitle: NSObject {
 
   /** Prepend a number before file name to avoid overwriting. */
   var index: Int
+  var uploadDate: Date?
+  var downloadCount: Int?
+  var language: String?
 
-  init(index: Int) {
+  init(index: Int, uploadDate: Date? = nil, downloadCount: Int? = nil, language: String? = nil) {
     self.index = index
+    self.uploadDate = uploadDate
+    self.downloadCount = downloadCount
+    self.language = language
   }
 
   /// Check if the given error indicates IINA was unable to connect to the subtitle server.
@@ -78,6 +84,37 @@ class OnlineSubtitle: NSObject {
 
   func download() -> Promise<[URL]> { return .value([]) }
   func getDescription() -> (name: String, left: String, right: String) { return("", "", "") }
+
+  /// Calculate a match score between the subtitle's metadata and a target string (e.g., filename).
+  /// - Parameter target: The target string to match against.
+  /// - Returns: A score where higher values indicate better matches.
+  func matchScore(against target: String) -> Double {
+    let desc = getDescription()
+    let targetLower = target.lowercased()
+    
+    // Clean target from common scene tags to improve base name matching
+    let tags = [".1080p", ".720p", ".2160p", ".h264", ".h265", ".x264", ".x265", ".bluray", ".web-dl", ".webrip"]
+    var cleanedTarget = targetLower
+    for tag in tags {
+      cleanedTarget = cleanedTarget.replacingOccurrences(of: tag, with: "")
+    }
+
+    var score: Double = 0
+    let nameLower = desc.name.lowercased()
+    
+    // Exact match is highest priority
+    if nameLower == targetLower { score += 100 }
+    else if nameLower.contains(targetLower) || targetLower.contains(nameLower) { score += 50 }
+    
+    // Clean match (ignoring scene tags)
+    if nameLower.contains(cleanedTarget) { score += 30 }
+    
+    // Check other metadata fields
+    if desc.left.lowercased().contains(targetLower) { score += 10 }
+    if desc.right.lowercased().contains(targetLower) { score += 10 }
+    
+    return score
+  }
 
   class DefaultFetcher {
     var loggedIn: Bool { false }

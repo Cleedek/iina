@@ -224,7 +224,10 @@ struct Preference {
     static let subMarginX = Key("subMarginX")
     static let subMarginY = Key("subMarginY")
     static let subPos = Key("subPos")
+    static let secondarySubPos = Key("secondarySubPos")
     static let subLang = Key("subLang")
+    static let onlineSubLanguageFilter = Key("onlineSubLanguageFilter")
+    static let onlineSubRowCount = Key("onlineSubRowCount")
     static let legacyOnlineSubSource = Key("onlineSubSource")
     static let onlineSubProvider = Key("onlineSubProvider")
     static let displayInLetterBox = Key("displayInLetterBox")
@@ -349,6 +352,7 @@ struct Preference {
 
     /// Workaround for AppKit defect where showWindow moves the window to a different screen (fixed as of macOS Tahoe).
     static let enableWrongScreenWorkaround = Key("enableWrongScreenWorkaround")
+    static let lastQuickSettingTab = Key("lastQuickSettingTab")
   }
 
   // MARK: - Enums
@@ -953,7 +957,10 @@ struct Preference {
     .subMarginX: Float(25),
     .subMarginY: Float(22),
     .subPos: Float(100),
+    .secondarySubPos: Float(100),
     .subLang: "",
+    .onlineSubLanguageFilter: "All",
+    .onlineSubRowCount: 5,
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,
     .displayInLetterBox: true,

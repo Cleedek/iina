@@ -74,7 +74,7 @@ enum OSDMessage {
   case removeFilter
 
   case startFindingSub(String)  // sub source
-  case foundSub(Int)
+  case foundSub(Int, String)  // count, sub source
   case downloadingSub(Int, String)  // download count, sub source
   case downloadedSub(String)  // filename
   case savedSub
@@ -384,11 +384,11 @@ enum OSDMessage {
         .withText(NSLocalizedString("osd.find_online_sub.source", comment: "from") + " " + source)
       )
 
-    case .foundSub(let count):
+    case .foundSub(let count, let source):
       let str = count == 0 ?
         NSLocalizedString("osd.sub_not_found", comment: "No subtitles found.") :
         String(format: NSLocalizedString("osd.sub_found", comment: "%d subtitle(s) found."), count)
-      return (str, .normal)
+      return (str, .withText(NSLocalizedString("osd.find_online_sub.source", comment: "from") + " " + source))
 
     case .downloadingSub(let count, let source):
       let str = String(format: NSLocalizedString("osd.sub_downloading", comment: "Downloading %d subtitles"), count)

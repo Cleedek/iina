@@ -27,7 +27,7 @@ class OpenSub {
 
     init(index: Int, subtitle: OpenSubClient.Subtitle) {
       self.subtitle = subtitle
-      super.init(index: index)
+      super.init(index: index, uploadDate: subtitle.attributes.uploadDate, downloadCount: subtitle.attributes.downloadCount, language: subtitle.attributes.language)
     }
 
     /// Asynchronously download this subtitle.
@@ -148,8 +148,9 @@ class OpenSub {
           self.hash(url)
         }.then { hash in
           self.searchForSubtitles(url, hash, player.getMediaTitle())
-        }.then { subs in
-          self.showSubSelectWindow(with: subs)
+        }.then { subs -> Promise<[Subtitle]> in
+          let fileName = url.deletingPathExtension().lastPathComponent
+          return self.showSubSelectWindow(with: subs, searchTerm: fileName)
         }
     }
 
@@ -364,14 +365,24 @@ class OpenSub {
       }
     }
 
-    func showSubSelectWindow(with subs: [Subtitle]) -> Promise<[Subtitle]> {
+    func showSubSelectWindow(with subs: [Subtitle], searchTerm: String? = nil) -> Promise<[Subtitle]> {
       return Promise { resolver in
         // return when found 0 or 1 sub
         if subs.count <= 1 {
           resolver.fulfill(subs)
           return
         }
-        subChooseViewController.subtitles = subs
+        
+        // Sort subtitles by relevance to filename
+        let sortedSubs: [Subtitle]
+        if let term = searchTerm {
+          sortedSubs = subs.sorted { $0.matchScore(against: term) > $1.matchScore(against: term) }
+        } else {
+          sortedSubs = subs
+        }
+
+        subChooseViewController.subtitles = sortedSubs
+        subChooseViewController.searchTerm = searchTerm
         subChooseViewController.context = self
 
         subChooseViewController.userDoneAction = { subs in
@@ -380,7 +391,7 @@ class OpenSub {
         subChooseViewController.userCanceledAction = {
           resolver.reject(OnlineSubtitle.CommonError.canceled)
         }
-        PlayerCore.active.sendOSD(.foundSub(subs.count), autoHide: false, accessoryView: subChooseViewController.view)
+        PlayerCore.active.sendOSD(.foundSub(subs.count, "OpenSubtitles"), autoHide: false, accessoryView: subChooseViewController.view)
         subChooseViewController.tableView.reloadData()
       }
     }

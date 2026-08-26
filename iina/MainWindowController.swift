@@ -9,6 +9,8 @@
 import Cocoa
 import Mustache
 import WebKit
+import PromiseKit
+import Just
 
 fileprivate let isMacOS11: Bool = {
   if #available(macOS 11.0, *) {
@@ -99,6 +101,7 @@ class MainWindowController: PlayerWindowController {
     return playlistView
   }()
 
+
   lazy var pluginView: PluginViewController = {
     let pluginView = PluginViewController()
     pluginView.mainWindow = self
@@ -115,6 +118,7 @@ class MainWindowController: PlayerWindowController {
   /** For auto hiding UI after a timeout. */
   var hideControlTimer: Timer?
   var hideOSDTimer: Timer?
+
 
   /** For blacking out other screens. */
   var screens: [NSScreen] = []
@@ -598,6 +602,7 @@ class MainWindowController: PlayerWindowController {
       view.layer?.opacity = 0.01
       cv.addSubview(view)
     }
+
 
     player.initVideo()
 
@@ -2934,7 +2939,6 @@ class MainWindowController: PlayerWindowController {
 
   override func updatePlayTime(withDuration duration: Bool, andProgressBar: Bool) {
     super.updatePlayTime(withDuration: duration, andProgressBar: andProgressBar)
-
     if osdAnimationState == .shown, let osdLastMessage = self.osdLastMessage {
       let message: OSDMessage
       switch osdLastMessage {
@@ -3440,3 +3444,4 @@ extension MainWindowController: PIPViewControllerDelegate {
 protocol SidebarViewController {
   var downShift: CGFloat { get set }
 }
+

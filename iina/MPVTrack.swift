@@ -67,6 +67,7 @@ class MPVTrack: NSObject {
   var demuxChannels: String?
   var demuxSamplerate: Int?
   var demuxFps: Double?
+  var ffIndex: Int?
 
 
   var readableTitle: String { "\(idString) \(infoString)" }

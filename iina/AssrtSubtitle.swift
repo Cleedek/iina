@@ -12,6 +12,11 @@ import PromiseKit
 
 class Assrt {
   class Subtitle: OnlineSubtitle {
+    private static let dateFormatter: DateFormatter = {
+      let formatter = DateFormatter()
+      formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+      return formatter
+    }()
     struct File {
       var url: URL
       var filename: String
@@ -42,7 +47,8 @@ class Assrt {
         self.subType = "Unknown"
       }
       self.subLang = subLang
-      super.init(index: index)
+      let date = Assrt.Subtitle.dateFormatter.date(from: uploadTime)
+      super.init(index: index, uploadDate: date)
     }
 
     override func download() -> Promise<[URL]> {
@@ -144,8 +150,9 @@ class Assrt {
           throw OnlineSubtitle.CommonError.canceled
         }
         return self.search(url.deletingPathExtension().lastPathComponent)
-      }.then { subs in
-        self.showSubSelectWindow(with: subs)
+      }.then { subs -> Promise<[Subtitle]> in
+        let fileName = url.deletingPathExtension().lastPathComponent
+        return self.showSubSelectWindow(with: subs, searchTerm: fileName)
       }.thenMap { sub -> Promise<Subtitle> in
         self.loadDetails(forSub: sub)
       }
@@ -230,14 +237,24 @@ class Assrt {
       }
     }
 
-    func showSubSelectWindow(with subs: [Subtitle]) -> Promise<[Subtitle]> {
+    func showSubSelectWindow(with subs: [Subtitle], searchTerm: String? = nil) -> Promise<[Subtitle]> {
       return Promise { resolver in
         // return when found 0 or 1 sub
         if subs.count <= 1 {
           resolver.fulfill(subs)
           return
         }
-        subChooseViewController.subtitles = subs
+        
+        // Sort subtitles by relevance to filename
+        let sortedSubs: [Subtitle]
+        if let term = searchTerm {
+          sortedSubs = subs.sorted { $0.matchScore(against: term) > $1.matchScore(against: term) }
+        } else {
+          sortedSubs = subs
+        }
+
+        subChooseViewController.subtitles = sortedSubs
+        subChooseViewController.searchTerm = searchTerm
         subChooseViewController.context = self
 
         subChooseViewController.userDoneAction = { subs in
@@ -246,7 +263,7 @@ class Assrt {
         subChooseViewController.userCanceledAction = {
           resolver.reject(OnlineSubtitle.CommonError.canceled)
         }
-        PlayerCore.active.sendOSD(.foundSub(subs.count), autoHide: false, accessoryView: subChooseViewController.view)
+        PlayerCore.active.sendOSD(.foundSub(subs.count, "Assrt"), autoHide: false, accessoryView: subChooseViewController.view)
         subChooseViewController.tableView.reloadData()
       }
     }

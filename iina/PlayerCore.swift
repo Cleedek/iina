@@ -1964,16 +1964,14 @@ class PlayerCore: NSObject {
         if let matchedSubs = self.info.getMatchedSubs(path) {
           log("Found \(matchedSubs.count) subs for current file")
           var loadedSubs = Set<URL>()
-          for sub in matchedSubs {
+          for (i, sub) in matchedSubs.enumerated() {
             // filter duplicated matched subtitles, see https://github.com/iina/iina/issues/5399
             guard !loadedSubs.contains(sub) else { continue }
             loadedSubs.insert(sub)
             try checkTicket(currentTicket)
             loadExternalSubFile(sub)
+            log("Matched subtitle \(i + 1): \(sub)")
           }
-          // set sub to the first one
-          try checkTicket(currentTicket)
-          setTrack(1, forType: .sub)
         }
         autoSearchOnlineSub()
       } catch TicketExpiredError.ticketExpired {
@@ -2228,6 +2226,44 @@ class PlayerCore: NSObject {
     // We can't put this in MPV_EVENT_VIDEO_RECONFIG because it can be emitted with the old video's size
     // after switching to a new video.
     // We should keep these flags until a MPV_EVENT_VIDEO_RECONFIG with the new video's size.
+    // Feature: Auto-select subtitle tracks on first opening.
+    // With a single subtitle track, load it as primary (normal playback).
+    // With multiple tracks, set up dual subtitles: best match as primary, second-best as secondary.
+    if info.justOpenedFile && !info.subTracks.isEmpty {
+      let preferredLangs = Preference.string(for: .subLang)?
+        .split(separator: ",")
+        .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
+
+      let sortedTracks: [MPVTrack] = info.$subTracks.withLock { tracks in
+        let availableTracks = tracks.filter { $0.id != 0 }
+        if availableTracks.isEmpty { return [] }
+
+        return availableTracks.sorted { (t1, t2) -> Bool in
+          let l1 = t1.lang?.lowercased() ?? ""
+          let l2 = t2.lang?.lowercased() ?? ""
+          let i1 = preferredLangs.firstIndex(of: l1) ?? 999
+          let i2 = preferredLangs.firstIndex(of: l2) ?? 999
+          if i1 != i2 { return i1 < i2 }
+          if t1.isDefault != t2.isDefault { return t1.isDefault }
+          return t1.id < t2.id
+        }
+      }
+
+      if sortedTracks.count == 1 {
+        // Single subtitle track: load as primary (normal behavior)
+        mpv.setInt(MPVOption.TrackSelection.sid, sortedTracks[0].id)
+        mpv.setInt(MPVOption.Subtitles.secondarySid, 0)
+        getSelectedTracks()
+      } else if sortedTracks.count >= 2 {
+        // Multiple tracks: set up dual subtitles.
+        // Best match becomes primary, second-best becomes secondary (hidden until toggled).
+        mpv.setInt(MPVOption.TrackSelection.sid, sortedTracks[0].id)
+        mpv.setInt(MPVOption.Subtitles.secondarySid, sortedTracks[1].id)
+        mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, false)
+        getSelectedTracks()
+      }
+    }
+
     info.justOpenedFile = false
     info.justStartedFile = false
 
@@ -2729,6 +2765,7 @@ class PlayerCore: NSObject {
         track.demuxW = mpv.getInt(MPVProperty.trackListNDemuxW(index))
         track.demuxH = mpv.getInt(MPVProperty.trackListNDemuxH(index))
         track.demuxFps = mpv.getDouble(MPVProperty.trackListNDemuxFps(index))
+        track.ffIndex = mpv.getInt(MPVProperty.trackListNFfIndex(index))
         track.demuxChannelCount = mpv.getInt(MPVProperty.trackListNDemuxChannelCount(index))
         track.demuxChannels = mpv.getString(MPVProperty.trackListNDemuxChannels(index))
         track.demuxSamplerate = mpv.getInt(MPVProperty.trackListNDemuxSamplerate(index))

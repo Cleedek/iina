@@ -311,7 +311,7 @@ return -1;\
                                                  8,  // 8 bit per component
                                                  width * 4,  // 4 bytes(rgba) per pixel
                                                  rgb,
-                                                 kCGImageAlphaPremultipliedLast);
+                                                 (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
   CGImageRef cgImage = CGBitmapContextCreateImage(cgContext);
 
   // Create NSImage
@@ -572,8 +572,8 @@ return -1;\
         // supported as output pixel format" to the console. As a workaround we convert to
         // AV_PIX_FMT_RGBA64LE and then convert the components to floating point.
         pFrameRGB->format = AV_PIX_FMT_RGBA64LE;
-        bitmapInfo = kCGImageByteOrder16Little | kCGImageAlphaPremultipliedLast |
-            kCGBitmapFloatComponents;
+        bitmapInfo = (CGBitmapInfo)kCGImageByteOrder16Little | (CGBitmapInfo)kCGImageAlphaPremultipliedLast |
+            (CGBitmapInfo)kCGBitmapFloatComponents;
     }
 
     // Determine required buffer size and allocate the buffer.
@@ -653,7 +653,10 @@ return -1;\
             if (@available(macOS 11.0, *)) {
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_HLG);
             } else if (@available(macOS 10.15.6, *)) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2020_HLG);
+#pragma clang diagnostic pop
             } else {
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2020);
             }
@@ -662,9 +665,15 @@ return -1;\
             if (@available(macOS 11.0, *)) {
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ);
             } else if (@available(macOS 10.15.4, *)) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2020_PQ);
+#pragma clang diagnostic pop
             } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_2020_PQ_EOTF);
+#pragma clang diagnostic pop
             }
         }
         break;
@@ -680,7 +689,10 @@ return -1;\
             if (@available(macOS 10.15.4, *)) {
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3_PQ);
             } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
               cgColorSpace = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3_PQ_EOTF);
+#pragma clang diagnostic pop
             }
         }
     }
@@ -697,7 +709,7 @@ return -1;\
 #endif
 
     cgContext = CGBitmapContextCreate(pFrameRGB->data[0], pFrameRGB->width, pFrameRGB->height,
-        bitsPerComponent, pFrameRGB->width * bytesPerPixel, cgColorSpace, bitmapInfo);
+        bitsPerComponent, pFrameRGB->width * bytesPerPixel, cgColorSpace, (CGBitmapInfo)bitmapInfo);
     if (!cgContext) {
       LOG_ERROR(@"Cannot create bitmap context");
       return NULL;
@@ -784,6 +796,129 @@ return -1;\
   }
   @finally {
     avformat_close_input(&pFormatCtx);
+  }
+}
+
+// MARK: - Subtitle Extraction
+
++ (BOOL)extractSubtitleFromFile:(nonnull NSString *)file
+                    streamIndex:(int)streamIndex
+                   toOutputPath:(nonnull NSString *)outputPath
+{
+  AVFormatContext *pInputCtx = NULL;
+  AVFormatContext *pOutputCtx = NULL;
+
+  @try {
+    int ret = avformat_open_input(&pInputCtx, file.fileSystemRepresentation, NULL, NULL);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to open input file for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    ret = avformat_find_stream_info(pInputCtx, NULL);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to find stream info for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    // Verify the stream index is valid and is a subtitle stream
+    if (streamIndex < 0 || streamIndex >= (int)pInputCtx->nb_streams) {
+      LOG_ERROR(@"Invalid stream index %d (file has %d streams)", streamIndex, pInputCtx->nb_streams);
+      return NO;
+    }
+
+    AVStream *pInputStream = pInputCtx->streams[streamIndex];
+    if (pInputStream->codecpar->codec_type != AVMEDIA_TYPE_SUBTITLE) {
+      LOG_ERROR(@"Stream %d is not a subtitle stream", streamIndex);
+      return NO;
+    }
+
+    // Allocate the output format context
+    ret = avformat_alloc_output_context2(&pOutputCtx, NULL, NULL, outputPath.fileSystemRepresentation);
+    if (ret < 0 || !pOutputCtx) {
+      LOG_ERROR(@"Failed to create output context for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    // Create an output stream and copy codec parameters
+    AVStream *pOutputStream = avformat_new_stream(pOutputCtx, NULL);
+    if (!pOutputStream) {
+      LOG_ERROR(@"Failed to create output stream for subtitle extraction");
+      return NO;
+    }
+
+    ret = avcodec_parameters_copy(pOutputStream->codecpar, pInputStream->codecpar);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to copy codec parameters: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    pOutputStream->time_base = pInputStream->time_base;
+
+    // Copy stream metadata (language, title, etc.)
+    av_dict_copy(&pOutputStream->metadata, pInputStream->metadata, 0);
+
+    // Open output file
+    if (!(pOutputCtx->oformat->flags & AVFMT_NOFILE)) {
+      ret = avio_open(&pOutputCtx->pb, outputPath.fileSystemRepresentation, AVIO_FLAG_WRITE);
+      if (ret < 0) {
+        LOG_ERROR(@"Failed to open output file for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+        return NO;
+      }
+    }
+
+    // Write file header
+    ret = avformat_write_header(pOutputCtx, NULL);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to write output header: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    // Read packets from the input and write subtitle packets to the output
+    AVPacket *packet = av_packet_alloc();
+    if (!packet) {
+      LOG_ERROR(@"Failed to allocate packet for subtitle extraction");
+      return NO;
+    }
+
+    while (av_read_frame(pInputCtx, packet) >= 0) {
+      if (packet->stream_index == streamIndex) {
+        // Remap stream index to 0 (the only stream in the output)
+        packet->stream_index = 0;
+
+        // Rescale timestamps
+        av_packet_rescale_ts(packet, pInputStream->time_base, pOutputStream->time_base);
+
+        ret = av_interleaved_write_frame(pOutputCtx, packet);
+        if (ret < 0) {
+          LOG_WARN(@"Failed to write subtitle packet: %s (%d)", av_err2str(ret), ret);
+        }
+      }
+      av_packet_unref(packet);
+    }
+
+    av_packet_free(&packet);
+
+    // Write file trailer
+    ret = av_write_trailer(pOutputCtx);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to write output trailer: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    LOG_DEBUG(@"Successfully extracted subtitle stream %d to %@", streamIndex, outputPath);
+    return YES;
+  }
+  @finally {
+    if (pOutputCtx) {
+      if (pOutputCtx->pb && !(pOutputCtx->oformat->flags & AVFMT_NOFILE)) {
+        avio_closep(&pOutputCtx->pb);
+      }
+      avformat_free_context(pOutputCtx);
+    }
+    if (pInputCtx) {
+      avformat_close_input(&pInputCtx);
+    }
   }
 }
 
