@@ -8,15 +8,9 @@
 
 import Cocoa
 
-fileprivate extension NSColor {
-  static let iinaCropBoxFill = NSColor(named: .cropBoxFill)!
-  static let iinaCropBoxBorder = NSColor.controlAccentColor
-}
-
 class CropBoxView: NSView {
-
-  private let boxStrokeColor = NSColor.iinaCropBoxBorder
-  private let boxFillColor = NSColor.iinaCropBoxFill
+  private let boxStrokeColor = NSColor.controlAccentColor
+  private let boxFillColor = NSColor.cropBoxFill
 
   weak var settingsViewController: CropBoxViewController!
 

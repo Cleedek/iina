@@ -29,7 +29,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
 
   init(playerCore: PlayerCore) {
     self.player = playerCore
-    subsystem = Logger.makeSubsystem("window\(player.playerNumber)")
+    subsystem = Logger.makeSubsystem("window\(player.playerNumber)", ["macwindow"])
     super.init(window: nil)
   }
 
@@ -126,7 +126,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
       }
     case PK.playlistShowMetadata.rawValue, PK.playlistShowMetadataInMusicMode.rawValue:
       if player.isPlaylistVisible {
-        player.mainWindow.playlistView.playlistTableView.reloadData()
+        player.mainWindow.sidebars.playlistView.playlistTableView.reloadData()
       }
     case PK.autoSwitchToMusicMode.rawValue:
       player.overrideAutoSwitchToMusicMode = false
@@ -242,6 +242,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
     guard let window = window, let theme = theme else { return }
 
     window.appearance = NSAppearance(iinaTheme: theme)
+    window.backgroundColor = window.effectiveAppearance.isDark ? .black : .white
   }
 
   // MARK: - Mouse / Trackpad events
@@ -367,8 +368,8 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   }
 
   override func mouseUp(with event: NSEvent) {
-    guard !self.isMouseEvent(event, inAnyOf: mouseActionDisabledViews) else { return }
-    
+    guard !event.inAnyOf(mouseActionDisabledViews) else { return }
+
     PluginInputManager.handle(
       input: PluginInputManager.Input.mouse, event: .mouseUp, player: player,
       arguments: mouseEventArgs(event), defaultHandler: { [self] in
@@ -406,8 +407,8 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   }
 
   override func rightMouseUp(with event: NSEvent) {
-    guard !isMouseEvent(event, inAnyOf: mouseActionDisabledViews) else { return }
-    
+    guard !event.inAnyOf(mouseActionDisabledViews) else { return }
+
     PluginInputManager.handle(
       input: PluginInputManager.Input.rightMouse, event: .mouseUp, player: player,
       arguments: mouseEventArgs(event), defaultHandler: {
@@ -416,7 +417,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   }
 
   override func otherMouseUp(with event: NSEvent) {
-    guard !isMouseEvent(event, inAnyOf: mouseActionDisabledViews) else { return }
+    guard !event.inAnyOf(mouseActionDisabledViews) else { return }
     
     PluginInputManager.handle(
       input: PluginInputManager.Input.otherMouse, event: .mouseUp, player: player,
@@ -655,10 +656,15 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   /// If a video is actively being played then there is no need to force a draw as the view is actively being drawn. Otherwise the view
   /// must be drawn. Video tracks can be images or cover art. Even when there isn't a video track drawing sometimes must be forced
   /// to clear a previous image, such as when an audio only file is played in the main window after it was used to play a video.
-  func forceDraw(_ reason: String) {
+  /// - Parameters:
+  ///   - reason: Reason for forcing drawing.
+  ///   - always: Draw even when playback is in progress and there isn't a video track. Used to clear any previous image.
+  func forceDraw(_ reason: String, always: Bool = false) {
     guard player.info.state.active else { return }
-    let notVideo = player.info.currentTrack(.video)?.isImage ?? true
-    guard player.info.state == .paused || notVideo else { return }
+    if !always {
+      let notVideo = player.info.currentTrack(.video)?.isImage ?? true
+      guard player.info.state == .paused || notVideo else { return }
+    }
     log("Forcing drawing, \(reason)")
     videoView.videoLayer.update(force: true)
   }
@@ -700,12 +706,6 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
     default:
       break
     }
-  }
-
-  internal func isMouseEvent(_ event: NSEvent, inAnyOf views: [NSView?]) -> Bool {
-    return views.filter { $0 != nil }.reduce(false, { (result, view) in
-      return result || view!.isMousePoint(view!.convert(event.locationInWindow, from: nil), in: view!.bounds)
-    })
   }
 
   // MARK: - Utils

@@ -22,7 +22,7 @@ class SubChooseViewController: NSViewController {
     didSet {
       let langs = Set(subtitles.compactMap { $0.language ?? $0.getDescription().left.components(separatedBy: " ").first })
       availableLanguages = Array(langs).sorted()
-      if let filter = languageFilter {
+      if languageFilter != nil {
         setupLanguageSegmentedControl()
       }
       filteredSubtitles = subtitles
@@ -113,13 +113,13 @@ class SubChooseViewController: NSViewController {
     rowStepper.minValue = 1
     rowStepper.maxValue = 20
     rowStepper.increment = 1
-    rowStepper.value = Double(Preference.integer(for: .onlineSubRowCount) ?? 5)
+    rowStepper.doubleValue = Double(Preference.integer(for: .onlineSubRowCount) ?? 5)
     rowStepper.target = self
     rowStepper.action = #selector(rowStepperAction(_:))
     rowStepper.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(rowStepper)
 
-    rowLabel = NSTextField(labelWithString: "Rows: \(Int(rowStepper.value))")
+    rowLabel = NSTextField(labelWithString: "Rows: \(rowStepper.integerValue)")
     rowLabel.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(rowLabel)
 
@@ -167,7 +167,7 @@ class SubChooseViewController: NSViewController {
         scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 0),
         scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
         scrollView.bottomAnchor.constraint(equalTo: downloadBtn.topAnchor, constant: -12),
-        scrollView.heightAnchor.constraint(equalToConstant: CGFloat(Int(rowStepper.value) * 50))
+        scrollView.heightAnchor.constraint(equalToConstant: CGFloat(rowStepper.integerValue * 50))
       ])
     }
 
@@ -205,7 +205,7 @@ class SubChooseViewController: NSViewController {
   }
 
   @objc private func rowStepperAction(_ sender: Any) {
-    let rows = Int(rowStepper.value)
+    let rows = rowStepper.integerValue
     rowLabel.stringValue = "Rows: \(rows)"
     Preference.set(rows, for: .onlineSubRowCount)
     

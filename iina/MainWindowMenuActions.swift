@@ -11,23 +11,23 @@ import Cocoa
 extension MainWindowController {
 
   @objc func menuShowPlaylistPanel(_ sender: NSMenuItem) {
-    showPlaylistSidebar(tab: .playlist)
+    sidebars.showPlaylist(tab: .playlist)
   }
 
   @objc func menuShowChaptersPanel(_ sender: NSMenuItem) {
-    showPlaylistSidebar(tab: .chapters)
+    sidebars.showPlaylist(tab: .chapters)
   }
 
   @objc func menuShowVideoQuickSettings(_ sender: NSMenuItem) {
-    showSettingsSidebar(tab: .video)
+    sidebars.showSettings(tab: .video)
   }
 
   @objc func menuShowAudioQuickSettings(_ sender: NSMenuItem) {
-    showSettingsSidebar(tab: .audio)
+    sidebars.showSettings(tab: .audio)
   }
 
   @objc func menuShowSubQuickSettings(_ sender: NSMenuItem) {
-    showSettingsSidebar(tab: .sub)
+    sidebars.showSettings(tab: .sub)
   }
 
   @objc func menuChangeWindowSize(_ sender: NSMenuItem) {
@@ -59,7 +59,7 @@ extension MainWindowController {
     case 10, 11:
       let newWidth = window.frame.width + scaleStep * (size == 10 ? -1 : 1)
       let newHeight = newWidth / (window.aspectRatio.width / window.aspectRatio.height)
-      newFrame = window.frame.centeredResize(to: NSSize(width: newWidth, height: newHeight).satisfyMinSizeWithSameAspectRatio(minSize))
+      newFrame = window.frame.centeredResize(to: NSSize(width: newWidth, height: newHeight).satisfyMinSizeWithSameAspectRatio(AppData.mainWindowMinSize))
     default:
       return
     }
@@ -69,6 +69,11 @@ extension MainWindowController {
 
   @objc func menuAlwaysOnTop(_ sender: AnyObject) {
     setWindowFloatingOnTop(!isOntop)
+  }
+
+  @objc func menuLockAspectRatio(_ sender: NSMenuItem) {
+    let unlock = Preference.bool(for: .unlockWindowAspectRatio)
+    Preference.set(!unlock, for: .unlockWindowAspectRatio)
   }
 
   @objc func menuTogglePIP(_ sender: NSMenuItem) {
@@ -97,7 +102,7 @@ extension MainWindowController {
         player.info.delogoFilter = nil
       }
     } else {
-      self.hideSideBar {
+      self.sidebars.hideAllSideBars {
         self.enterInteractiveMode(.freeSelecting)
       }
     }
