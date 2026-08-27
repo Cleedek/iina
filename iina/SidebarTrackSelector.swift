@@ -45,7 +45,7 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     drawsBackground = false
     wantsLayer = true
     layer?.cornerRadius = 8
-    size(height: 98)
+    size(height: 132)
 
     player.observe(.iinaTracklistChanged) { [weak self] _ in
       self?.tableView.reloadData()
@@ -66,7 +66,7 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
   }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    return 26
+    return row == 0 ? 32 : 44
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -84,15 +84,47 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     let isChosen = track == selectedTrack
     switch columnID {
     case .trackName:
-      cell.textField?.textColor = row == 0 ? .secondaryLabelColor : .labelColor
-      cell.textField?.stringValue = track?.infoString ?? Constants.String.trackNone
       cell.selectedIndicator.isHidden = !isChosen
+      if let track {
+        cell.setTrack(title: displayTitle(for: track), detail: displayDetail(for: track), languageCode: track.lang)
+      } else {
+        cell.setEmptyTrack(title: Constants.String.trackNone)
+      }
     case .extractSubtitle:
       return makeExtractCell(for: track, at: row)
     default:
       break
     }
     return cell
+  }
+
+  private func displayTitle(for track: MPVTrack) -> String {
+    if let title = track.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+      return title
+    }
+    if let filename = track.externalFilename, !filename.isEmpty {
+      return URL(fileURLWithPath: filename).lastPathComponent
+    }
+    return "\(track.idString) Subtitle"
+  }
+
+  private func displayDetail(for track: MPVTrack) -> String {
+    var details: [String] = []
+    if let lang = track.lang, lang != "und" {
+      let language = Locale.current.localizedString(forLanguageCode: lang)
+        ?? ISO639Helper.dictionary[lang]?.components(separatedBy: ";").first
+      details.append(language ?? lang.uppercased())
+    }
+    if let codec = track.codec, !codec.isEmpty {
+      details.append(codec.uppercased())
+    }
+    if track.isExternal {
+      details.append(NSLocalizedString("External", comment: "An external media track"))
+    }
+    if track.isDefault {
+      details.append(NSLocalizedString("quicksetting.item_default", comment: "Default"))
+    }
+    return details.joined(separator: " · ")
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
@@ -192,19 +224,45 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
 
   private class CellView: NSTableCellView {
     var selectedIndicator: NSView
+    private let titleLabel: NSTextField
+    private let detailLabel: NSTextField
+    private let languageBadge: NSView
+    private let languageLabel: NSTextField
+    private var titleTopConstraint: NSLayoutConstraint!
 
     override init(frame frameRect: NSRect) {
       self.selectedIndicator = NSView()
+      self.titleLabel = NSTextField(labelWithString: "")
+      self.detailLabel = NSTextField(labelWithString: "")
+      self.languageBadge = NSView()
+      self.languageLabel = NSTextField(labelWithString: "")
       selectedIndicator.translatesAutoresizingMaskIntoConstraints = false
       super.init(frame: frameRect)
 
-      let textField = NSTextField(labelWithString: "")
-      textField.isSelectable = false
-      textField.translatesAutoresizingMaskIntoConstraints = false
-      textField.lineBreakMode = .byTruncatingMiddle
-      addSubview(textField)
-      textField.padding(.leading(12), .trailing).center(.y)
-      self.textField = textField
+      titleLabel.isSelectable = false
+      titleLabel.lineBreakMode = .byTruncatingMiddle
+      titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      titleLabel.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(titleLabel)
+      self.textField = titleLabel
+
+      detailLabel.font = .systemFont(ofSize: 11)
+      detailLabel.textColor = .secondaryLabelColor
+      detailLabel.lineBreakMode = .byTruncatingTail
+      detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      detailLabel.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(detailLabel)
+
+      languageBadge.wantsLayer = true
+      languageBadge.layer?.backgroundColor = NSColor.controlColor.cgColor
+      languageBadge.layer?.cornerRadius = 4
+      languageBadge.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(languageBadge)
+
+      languageLabel.font = .systemFont(ofSize: 10, weight: .medium)
+      languageLabel.textColor = .secondaryLabelColor
+      languageLabel.translatesAutoresizingMaskIntoConstraints = false
+      languageBadge.addSubview(languageLabel)
 
       selectedIndicator.wantsLayer = true
       if let layer = selectedIndicator.layer {
@@ -214,6 +272,45 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
       addSubview(selectedIndicator)
       selectedIndicator.padding(.leading, .vertical(5))
         .size(width: 4)
+
+      titleTopConstraint = titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 5)
+      NSLayoutConstraint.activate([
+        titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+        titleTopConstraint,
+        titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: languageBadge.leadingAnchor, constant: -8),
+        detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+        detailLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
+        detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+        languageBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+        languageBadge.centerYAnchor.constraint(equalTo: centerYAnchor),
+        languageLabel.leadingAnchor.constraint(equalTo: languageBadge.leadingAnchor, constant: 5),
+        languageLabel.trailingAnchor.constraint(equalTo: languageBadge.trailingAnchor, constant: -5),
+        languageLabel.topAnchor.constraint(equalTo: languageBadge.topAnchor, constant: 2),
+        languageLabel.bottomAnchor.constraint(equalTo: languageBadge.bottomAnchor, constant: -2),
+      ])
+    }
+
+    func setTrack(title: String, detail: String, languageCode: String?) {
+      titleTopConstraint.constant = 5
+      titleLabel.stringValue = title
+      titleLabel.textColor = .labelColor
+      detailLabel.stringValue = detail
+      detailLabel.isHidden = detail.isEmpty
+      if let languageCode, languageCode != "und", !languageCode.isEmpty {
+        languageLabel.stringValue = languageCode.uppercased()
+        languageBadge.isHidden = false
+      } else {
+        languageBadge.isHidden = true
+      }
+    }
+
+    func setEmptyTrack(title: String) {
+      titleTopConstraint.constant = 7
+      titleLabel.stringValue = title
+      titleLabel.textColor = .secondaryLabelColor
+      detailLabel.stringValue = ""
+      detailLabel.isHidden = true
+      languageBadge.isHidden = true
     }
     
     required init?(coder: NSCoder) {

@@ -672,10 +672,7 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   // MARK: - IBActions
 
   @IBAction func volumeSliderChanges(_ sender: NSSlider) {
-    let value = sender.doubleValue
-    if Preference.double(for: .maxVolume) > 100, value > 100 && value < 101 {
-      NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .default)
-    }
+    let value = (sender as? VolumeSlider)?.valueSnappedToNormalVolume() ?? sender.doubleValue
     player.setVolume(value)
   }
 

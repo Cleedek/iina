@@ -20,13 +20,18 @@ class SubChooseViewController: NSViewController {
 
   var subtitles: [OnlineSubtitle] = [] {
     didSet {
-      let langs = Set(subtitles.compactMap { $0.language ?? $0.getDescription().left.components(separatedBy: " ").first })
+      let resultLanguages = subtitles.compactMap { $0.language ?? $0.getDescription().left.components(separatedBy: " ").first }
+      let langs = Set(resultLanguages + searchLanguages)
       availableLanguages = Array(langs).sorted()
       if languageFilter != nil {
         setupLanguageSegmentedControl()
+        setupAddLanguageMenu()
       }
-      filteredSubtitles = subtitles
-      tableView?.reloadData()
+      if isViewLoaded {
+        updateFilteredItems()
+      } else {
+        filteredSubtitles = subtitles
+      }
     }
   }
 
@@ -34,6 +39,39 @@ class SubChooseViewController: NSViewController {
 
   var userDoneAction: (([OnlineSubtitle]) -> Void)?
   var userCanceledAction: (() -> Void)?
+  var languageAddedAction: ((String) -> Void)? {
+    didSet {
+      guard isViewLoaded else { return }
+      setupAddLanguageMenu()
+    }
+  }
+
+  /// Languages included in the provider query, even when a query returned no rows for one of them.
+  var searchLanguages: [String] = [] {
+    didSet {
+      guard isViewLoaded else { return }
+      let resultLanguages = subtitles.compactMap { $0.language }
+      availableLanguages = Array(Set(resultLanguages + searchLanguages)).sorted()
+      setupLanguageSegmentedControl()
+      setupAddLanguageMenu()
+    }
+  }
+
+  var supportedLanguages: [String] = [] {
+    didSet {
+      guard isViewLoaded else { return }
+      setupAddLanguageMenu()
+    }
+  }
+
+  var isSearching = false {
+    didSet {
+      guard isViewLoaded else { return }
+      isSearching ? searchProgress.startAnimation(nil) : searchProgress.stopAnimation(nil)
+      addLanguageButton.isEnabled = !isSearching
+      downloadBtn.isEnabled = !isSearching && tableView.selectedRow != -1
+    }
+  }
 
   var context: Any?
 
@@ -43,6 +81,8 @@ class SubChooseViewController: NSViewController {
   var searchTerm: String?
 
   private var languageFilter: NSSegmentedControl!
+  private var addLanguageButton: NSPopUpButton!
+  private var searchProgress: NSProgressIndicator!
   private var rowStepper: NSStepper!
   private var rowLabel: NSTextField!
   private var availableLanguages: [String] = []
@@ -108,6 +148,21 @@ class SubChooseViewController: NSViewController {
     languageFilter.action = #selector(languageFilterAction(_:))
     view.addSubview(languageFilter)
 
+    addLanguageButton = NSPopUpButton(frame: .zero, pullsDown: false)
+    addLanguageButton.bezelStyle = .rounded
+    addLanguageButton.controlSize = .small
+    addLanguageButton.target = self
+    addLanguageButton.action = #selector(addLanguageAction(_:))
+    addLanguageButton.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(addLanguageButton)
+
+    searchProgress = NSProgressIndicator()
+    searchProgress.style = .spinning
+    searchProgress.controlSize = .small
+    searchProgress.isDisplayedWhenStopped = false
+    searchProgress.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(searchProgress)
+
     // 5. Create Row Stepper & Label
     rowStepper = NSStepper()
     rowStepper.minValue = 1
@@ -150,6 +205,15 @@ class SubChooseViewController: NSViewController {
       languageFilter.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
       languageFilter.heightAnchor.constraint(equalToConstant: 24),
 
+      addLanguageButton.leadingAnchor.constraint(greaterThanOrEqualTo: languageFilter.trailingAnchor, constant: 8),
+      addLanguageButton.centerYAnchor.constraint(equalTo: languageFilter.centerYAnchor),
+      addLanguageButton.heightAnchor.constraint(equalToConstant: 24),
+
+      searchProgress.leadingAnchor.constraint(equalTo: addLanguageButton.trailingAnchor, constant: 8),
+      searchProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      searchProgress.centerYAnchor.constraint(equalTo: languageFilter.centerYAnchor),
+      searchProgress.widthAnchor.constraint(equalToConstant: 16),
+
       // Buttons (Bottom right)
       downloadBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
       downloadBtn.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
@@ -171,6 +235,8 @@ class SubChooseViewController: NSViewController {
       ])
     }
 
+    setupLanguageSegmentedControl()
+    setupAddLanguageMenu()
     updateFilteredItems()
   }
 
@@ -189,12 +255,47 @@ class SubChooseViewController: NSViewController {
     
     for (i, lang) in availableLanguages.enumerated() {
       let index = i + 1
-      languageFilter.setLabel(lang, forSegment: index)
+      languageFilter.setLabel(languageDisplayName(for: lang), forSegment: index)
+      languageFilter.setToolTip("\(languageDisplayName(for: lang)) (\(lang))", forSegment: index)
       if lang == savedFilter {
         selectedSegment = index
       }
     }
     languageFilter.selectedSegment = selectedSegment
+  }
+
+  private func setupAddLanguageMenu() {
+    guard addLanguageButton != nil else { return }
+    let currentLanguages = Set(searchLanguages)
+    let choices = supportedLanguages
+      .filter { !currentLanguages.contains($0) }
+      .sorted { languageDisplayName(for: $0).localizedCompare(languageDisplayName(for: $1)) == .orderedAscending }
+
+    addLanguageButton.removeAllItems()
+    addLanguageButton.addItem(withTitle: NSLocalizedString("+ Add Language", comment: "Add a language to an online subtitle search"))
+    for code in choices {
+      addLanguageButton.addItem(withTitle: "\(languageDisplayName(for: code)) (\(code))")
+      addLanguageButton.lastItem?.representedObject = code
+    }
+    addLanguageButton.selectItem(at: 0)
+    addLanguageButton.isHidden = languageAddedAction == nil || supportedLanguages.isEmpty
+  }
+
+  private func languageDisplayName(for code: String) -> String {
+    if let localizedName = Locale.current.localizedString(forLanguageCode: code) {
+      return localizedName.capitalized(with: Locale.current)
+    }
+    if let rawName = ISO639Helper.dictionary[code]?.components(separatedBy: ";").first {
+      return rawName
+    }
+    return code.uppercased()
+  }
+
+  @objc private func addLanguageAction(_ sender: NSPopUpButton) {
+    guard sender.indexOfSelectedItem > 0,
+          let code = sender.selectedItem?.representedObject as? String else { return }
+    sender.selectItem(at: 0)
+    languageAddedAction?(code)
   }
 
   @objc private func languageFilterAction(_ sender: Any) {

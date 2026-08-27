@@ -125,6 +125,8 @@ class OpenSub {
 
     private let subChooseViewController = SubChooseViewController()
 
+    private var activeSearch: (url: URL, hash: String?, mediaTitle: String)?
+
     private var languages: [String] = {
       guard let preferredLanguages = Preference.string(for: .subLang) else {
         Utility.showAlert("sub_lang_not_set")
@@ -316,6 +318,7 @@ class OpenSub {
     ///   - mediaTitle: The title of the movie.
     /// - Returns: An array containing one or more `Subtitle` objects.
     func searchForSubtitles(_ url: URL, _ hash: String?, _ mediaTitle: String) -> Promise<[Subtitle]> {
+      activeSearch = (url, hash, mediaTitle)
       // When streaming prefer the movie's title.
       let searchString = url.isFileURL ? url.deletingPathExtension().lastPathComponent : mediaTitle
       if let hash = hash {
@@ -383,7 +386,24 @@ class OpenSub {
 
         subChooseViewController.subtitles = sortedSubs
         subChooseViewController.searchTerm = searchTerm
+        subChooseViewController.searchLanguages = languages
+        subChooseViewController.supportedLanguages = Fetcher.supportedLanguages
         subChooseViewController.context = self
+
+        subChooseViewController.languageAddedAction = { [weak self] code in
+          guard let self, let search = self.activeSearch, !self.languages.contains(code) else { return }
+          self.languages.append(code)
+          Preference.set(self.languages.joined(separator: ","), for: .subLang)
+          self.subChooseViewController.searchLanguages = self.languages
+          self.subChooseViewController.isSearching = true
+          self.searchForSubtitles(search.url, search.hash, search.mediaTitle).done { refreshedSubs in
+            self.subChooseViewController.subtitles = refreshedSubs
+          }.ensure {
+            self.subChooseViewController.isSearching = false
+          }.catch { error in
+            Logger.log("Could not refresh subtitle search after adding language \(code): \(error.localizedDescription)", level: .error)
+          }
+        }
 
         subChooseViewController.userDoneAction = { subs in
           resolver.fulfill(subs as! [Subtitle])
