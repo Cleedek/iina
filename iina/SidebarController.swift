@@ -12,6 +12,7 @@ fileprivate let SettingsWidth: CGFloat = 360
 fileprivate let PlaylistMinWidth: CGFloat = 240
 fileprivate let PlaylistMaxWidth: CGFloat = 800
 fileprivate let SideBarAnimationDuration = 0.24
+fileprivate let SideBarEdgeMargin: CGFloat = 8
 
 /// View controllers that can be embedded in a sidebar implement this.
 protocol SidebarViewController {
@@ -75,7 +76,7 @@ class SidebarController: NSObject {
     }
 
     var visibleEdgeMargin: CGFloat {
-      0
+      SideBarEdgeMargin
     }
   }
 
@@ -311,7 +312,12 @@ class SidebarController: NSObject {
     // Position the sidebar before animation: fade-in starts at the visible position with
     // `isHidden=true`; slide-in starts off-screen with `isHidden=false`.
     if useFadeForSidebar {
-      panel.edgeConstraint.constant = 0
+      panel.edgeConstraint.constant = margin
+      setTitlebarConstraint(
+        for: panel.side,
+        titlebarConstantWhenShown(width: width, margin: margin, side: panel.side),
+        animated: false
+      )
     } else {
       panel.edgeConstraint.constant = -width
       panel.view.isHidden = false
