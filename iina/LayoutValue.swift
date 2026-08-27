@@ -73,7 +73,7 @@ struct LayoutValue {
 
 
 extension LayoutValue {
-  static let panelCornerRadius: LayoutValue = .init(16, 14)
+  static let panelCornerRadius: LayoutValue = .init(28, 24)
   static let sidebarMargin = LayoutValue(16, 14)
   static let sidebarStackViewSpacing = LayoutValue(18, 16)
   static let sidebarContainerPadding = LayoutValue(12, 10)
