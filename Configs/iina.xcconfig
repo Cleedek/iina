@@ -7,6 +7,9 @@
 //
 
 CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES
+// Legacy underscored OSC previews and dotted OSC symbols intentionally resolve to the same
+// generated Swift spelling. They are accessed explicitly, so suppress only that collision warning.
+ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOL_WARNINGS = NO
 CODE_SIGN_ENTITLEMENTS = $(TARGET_NAME)/$(PRODUCT_NAME).entitlements
 COMBINE_HIDPI_IMAGES = YES
 FRAMEWORK_SEARCH_PATHS = $(inherited) $(SYSTEM_LIBRARY_DIR)/PrivateFrameworks

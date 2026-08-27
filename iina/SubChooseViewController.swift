@@ -168,7 +168,7 @@ class SubChooseViewController: NSViewController {
     rowStepper.minValue = 1
     rowStepper.maxValue = 20
     rowStepper.increment = 1
-    rowStepper.doubleValue = Double(Preference.integer(for: .onlineSubRowCount) ?? 5)
+    rowStepper.doubleValue = Double(Preference.integer(for: .onlineSubRowCount))
     rowStepper.target = self
     rowStepper.action = #selector(rowStepperAction(_:))
     rowStepper.translatesAutoresizingMaskIntoConstraints = false

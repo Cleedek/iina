@@ -865,7 +865,6 @@ class PlayerCore: NSObject {
     mainWindow.sidebars.playlistView.view.removeFromSuperview()
     mainWindow.sidebars.playlistView.useCompactTabHeight = false
     // add back video view
-    let mainWindowContentView = mainWindow.window!.contentView
     miniPlayer.videoViewAspectConstraint?.isActive = false
     miniPlayer.videoViewAspectConstraint = nil
     mainWindow.addVideoViewToWindow()
