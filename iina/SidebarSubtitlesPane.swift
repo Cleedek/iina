@@ -21,6 +21,16 @@ class SidebarSubtitlesPane: SidebarScrollView {
 
     let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
 
+    let primaryTrackSelector = TrackSelector(
+      .sub,
+      player: player,
+      observedKeys: [.iinaSIDChanged]
+    )
+    let primaryRowCount = TrackRowCountControl(
+      preferenceKey: .primarySubTrackRowCount,
+      trackSelector: primaryTrackSelector
+    )
+
     stack.addArrangedSubview(ui.vStack(
       spacing: .sidebarItemSpacing,
       wantsToGrow: true,
@@ -29,16 +39,23 @@ class SidebarSubtitlesPane: SidebarScrollView {
         ui.image("1.square.fill", size: 16),
         ui.label("sidebar.primary", font: .boldSystemFont(ofSize: 12)),
         ui.flexibleSpace(),
+        primaryRowCount,
         VisibilitySwitch(player: player, isPrimary: true),
       ),
-      Container(TrackSelector(
-        .sub,
-        player: player,
-        observedKeys: [.iinaSIDChanged]
-      )) {
+      Container(primaryTrackSelector) {
         $0.padding(.all)
       }
     ))
+
+    let secondaryTrackSelector = TrackSelector(
+      .secondSub,
+      player: player,
+      observedKeys: [.iinaSIDChanged]
+    )
+    let secondaryRowCount = TrackRowCountControl(
+      preferenceKey: .secondarySubTrackRowCount,
+      trackSelector: secondaryTrackSelector
+    )
 
     stack.addArrangedSubview(ui.vStack(
       spacing: .sidebarItemSpacing,
@@ -48,13 +65,10 @@ class SidebarSubtitlesPane: SidebarScrollView {
         ui.image("2.square.fill", size: 16),
         ui.label("sidebar.secondary", font: .boldSystemFont(ofSize: 12)),
         ui.flexibleSpace(),
+        secondaryRowCount,
         VisibilitySwitch(player: player, isPrimary: false),
       ),
-      Container(TrackSelector(
-        .secondSub,
-        player: player,
-        observedKeys: [.iinaSIDChanged]
-      )) {
+      Container(secondaryTrackSelector) {
         $0.padding(.all)
       }
     ))
@@ -113,6 +127,67 @@ class SidebarSubtitlesPane: SidebarScrollView {
   }
 
   @MainActor required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+}
+
+
+fileprivate class TrackRowCountControl: NSView {
+  private let preferenceKey: Preference.Key
+  private weak var trackSelector: TrackSelector?
+  private let countLabel = NSTextField(labelWithString: "")
+  private let stepper = NSStepper()
+
+  init(preferenceKey: Preference.Key, trackSelector: TrackSelector) {
+    self.preferenceKey = preferenceKey
+    self.trackSelector = trackSelector
+    super.init(frame: .zero)
+
+    translatesAutoresizingMaskIntoConstraints = false
+    countLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    countLabel.textColor = .secondaryLabelColor
+    countLabel.alignment = .right
+    countLabel.toolTip = NSLocalizedString("Visible subtitle rows", comment: "Number of visible subtitle track rows")
+    countLabel.translatesAutoresizingMaskIntoConstraints = false
+
+    stepper.controlSize = .mini
+    stepper.minValue = 1
+    stepper.maxValue = 10
+    stepper.increment = 1
+    stepper.target = self
+    stepper.action = #selector(stepperAction(_:))
+    stepper.toolTip = NSLocalizedString("Show fewer or more subtitle rows", comment: "Subtitle track row count control")
+    stepper.translatesAutoresizingMaskIntoConstraints = false
+
+    addSubview(countLabel)
+    addSubview(stepper)
+    NSLayoutConstraint.activate([
+      countLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
+      countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+      countLabel.widthAnchor.constraint(equalToConstant: 14),
+      stepper.leadingAnchor.constraint(equalTo: countLabel.trailingAnchor, constant: 3),
+      stepper.trailingAnchor.constraint(equalTo: trailingAnchor),
+      stepper.topAnchor.constraint(equalTo: topAnchor),
+      stepper.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+
+    let savedCount = Preference.integer(for: preferenceKey).clamped(to: 1...10)
+    stepper.integerValue = savedCount
+    update(count: savedCount)
+  }
+
+  @objc private func stepperAction(_ sender: NSStepper) {
+    let count = sender.integerValue
+    Preference.set(count, for: preferenceKey)
+    update(count: count)
+  }
+
+  private func update(count: Int) {
+    countLabel.stringValue = "\(count)"
+    trackSelector?.setVisibleTrackRows(count)
+  }
+
+  required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
   }
 }

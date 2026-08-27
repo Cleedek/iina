@@ -45,6 +45,7 @@ class SubChooseViewController: NSViewController {
       setupAddLanguageMenu()
     }
   }
+  var languageRemovedAction: ((String) -> Void)?
 
   /// Languages included in the provider query, even when a query returned no rows for one of them.
   var searchLanguages: [String] = [] {
@@ -146,6 +147,9 @@ class SubChooseViewController: NSViewController {
     languageFilter.translatesAutoresizingMaskIntoConstraints = false
     languageFilter.target = self
     languageFilter.action = #selector(languageFilterAction(_:))
+    let doubleClickRecognizer = NSClickGestureRecognizer(target: self, action: #selector(languageFilterDoubleClick(_:)))
+    doubleClickRecognizer.numberOfClicksRequired = 2
+    languageFilter.addGestureRecognizer(doubleClickRecognizer)
     view.addSubview(languageFilter)
 
     addLanguageButton = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -296,6 +300,33 @@ class SubChooseViewController: NSViewController {
           let code = sender.selectedItem?.representedObject as? String else { return }
     sender.selectItem(at: 0)
     languageAddedAction?(code)
+  }
+
+  @objc private func languageFilterDoubleClick(_ recognizer: NSClickGestureRecognizer) {
+    let selected = languageFilter.selectedSegment
+    guard selected > 0, selected <= availableLanguages.count else { return }
+    let code = availableLanguages[selected - 1]
+    guard searchLanguages.contains(code), languageRemovedAction != nil else { return }
+
+    let menu = NSMenu()
+    let removeItem = NSMenuItem(
+      title: NSLocalizedString("Remove Language", comment: "Remove a language from online subtitle search"),
+      action: #selector(removeLanguageMenuAction(_:)),
+      keyEquivalent: ""
+    )
+    removeItem.target = self
+    removeItem.representedObject = code
+    removeItem.isEnabled = searchLanguages.count > 1 && !isSearching
+    menu.addItem(removeItem)
+    menu.popUp(positioning: removeItem, at: recognizer.location(in: languageFilter), in: languageFilter)
+  }
+
+  @objc private func removeLanguageMenuAction(_ sender: NSMenuItem) {
+    guard let code = sender.representedObject as? String else { return }
+    if Preference.string(for: .onlineSubLanguageFilter) == code {
+      Preference.set("All", for: .onlineSubLanguageFilter)
+    }
+    languageRemovedAction?(code)
   }
 
   @objc private func languageFilterAction(_ sender: Any) {

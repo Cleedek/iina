@@ -393,16 +393,13 @@ class OpenSub {
         subChooseViewController.languageAddedAction = { [weak self] code in
           guard let self, let search = self.activeSearch, !self.languages.contains(code) else { return }
           self.languages.append(code)
-          Preference.set(self.languages.joined(separator: ","), for: .subLang)
-          self.subChooseViewController.searchLanguages = self.languages
-          self.subChooseViewController.isSearching = true
-          self.searchForSubtitles(search.url, search.hash, search.mediaTitle).done { refreshedSubs in
-            self.subChooseViewController.subtitles = refreshedSubs
-          }.ensure {
-            self.subChooseViewController.isSearching = false
-          }.catch { error in
-            Logger.log("Could not refresh subtitle search after adding language \(code): \(error.localizedDescription)", level: .error)
-          }
+          self.refreshSearch(search, changedLanguage: code)
+        }
+        subChooseViewController.languageRemovedAction = { [weak self] code in
+          guard let self, let search = self.activeSearch, self.languages.count > 1 else { return }
+          self.languages.removeAll { $0 == code }
+          self.subChooseViewController.subtitles.removeAll { $0.language == code }
+          self.refreshSearch(search, changedLanguage: code)
         }
 
         subChooseViewController.userDoneAction = { subs in
@@ -413,6 +410,19 @@ class OpenSub {
         }
         PlayerCore.active.sendOSD(.foundSub(subs.count, "OpenSubtitles"), autoHide: false, accessoryView: subChooseViewController.view)
         subChooseViewController.tableView.reloadData()
+      }
+    }
+
+    private func refreshSearch(_ search: (url: URL, hash: String?, mediaTitle: String), changedLanguage: String) {
+      Preference.set(languages.joined(separator: ","), for: .subLang)
+      subChooseViewController.searchLanguages = languages
+      subChooseViewController.isSearching = true
+      searchForSubtitles(search.url, search.hash, search.mediaTitle).done { refreshedSubs in
+        self.subChooseViewController.subtitles = refreshedSubs
+      }.ensure {
+        self.subChooseViewController.isSearching = false
+      }.catch { error in
+        Logger.log("Could not refresh subtitle search after changing language \(changedLanguage): \(error.localizedDescription)", level: .error)
       }
     }
   }

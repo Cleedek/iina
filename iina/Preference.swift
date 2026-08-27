@@ -240,6 +240,8 @@ struct Preference {
     static let subLang = Key("subLang")
     static let onlineSubLanguageFilter = Key("onlineSubLanguageFilter")
     static let onlineSubRowCount = Key("onlineSubRowCount")
+    static let primarySubTrackRowCount = Key("primarySubTrackRowCount")
+    static let secondarySubTrackRowCount = Key("secondarySubTrackRowCount")
     static let legacyOnlineSubSource = Key("onlineSubSource")
     static let onlineSubProvider = Key("onlineSubProvider")
     static let displayInLetterBox = Key("displayInLetterBox")
@@ -1139,6 +1141,8 @@ struct Preference {
     .subLang: "",
     .onlineSubLanguageFilter: "All",
     .onlineSubRowCount: 5,
+    .primarySubTrackRowCount: 3,
+    .secondarySubTrackRowCount: 3,
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,
     .displayInLetterBox: true,

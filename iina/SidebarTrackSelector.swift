@@ -12,10 +12,14 @@ fileprivate extension NSUserInterfaceItemIdentifier {
 }
 
 class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
+  private static let noneRowHeight: CGFloat = 32
+  private static let trackRowHeight: CGFloat = 44
+
   private let trackType: MPVTrack.TrackType
   private unowned let player: PlayerCore
 
   private var tableView: NSTableView
+  private var selectorHeightConstraint: NSLayoutConstraint!
 
   init(_ trackType: MPVTrack.TrackType, player: PlayerCore, observedKeys: [Notification.Name]) {
     self.player = player
@@ -45,7 +49,8 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     drawsBackground = false
     wantsLayer = true
     layer?.cornerRadius = 8
-    size(height: 132)
+    selectorHeightConstraint = heightAnchor.constraint(equalToConstant: Self.height(forVisibleTrackRows: 3))
+    selectorHeightConstraint.isActive = true
 
     player.observe(.iinaTracklistChanged) { [weak self] _ in
       self?.tableView.reloadData()
@@ -66,7 +71,16 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
   }
 
   func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-    return row == 0 ? 32 : 44
+    return row == 0 ? Self.noneRowHeight : Self.trackRowHeight
+  }
+
+  func setVisibleTrackRows(_ count: Int) {
+    selectorHeightConstraint.constant = Self.height(forVisibleTrackRows: count.clamped(to: 1...10))
+    superview?.layoutSubtreeIfNeeded()
+  }
+
+  private static func height(forVisibleTrackRows count: Int) -> CGFloat {
+    noneRowHeight + CGFloat(count) * trackRowHeight
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
