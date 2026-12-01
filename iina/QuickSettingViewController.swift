@@ -13,6 +13,7 @@ fileprivate let tabConfig = [
   ("Video", NSImage.tabVideo, 1),
   ("Audio", NSImage.tabAudio, 2),
   ("Subtitles", NSImage.tabSub, 3),
+  ("Skip Intro", NSImage.sf("forward.end.fill"), 4),
 ]
 
 class QuickSettingViewController: NSViewController, SidebarViewController {
@@ -32,9 +33,10 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
     case video
     case audio
     case sub
+    case skipIntro
 
     init(buttonTag: Int) {
-      self = [.layout, .video, .audio, .sub][at: buttonTag] ?? .video
+      self = [.layout, .video, .audio, .sub, .skipIntro][at: buttonTag] ?? .video
     }
 
     init?(name: String) {
@@ -47,6 +49,8 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
         self = .audio
       case "sub":
         self = .sub
+      case "skipIntro":
+        self = .skipIntro
       default:
         self = .video
       }
@@ -58,6 +62,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
       case .video: return 1
       case .audio: return 2
       case .sub: return 3
+      case .skipIntro: return 4
       }
     }
 
@@ -67,6 +72,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
       case .video: return "video"
       case .audio: return "audio"
       case .sub: return "sub"
+      case .skipIntro: return "skipIntro"
       }
     }
   }
@@ -98,6 +104,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
   private var videoTabBtn: NSButton!
   private var audioTabBtn: NSButton!
   private var subTabBtn: NSButton!
+  private var skipIntroTabBtn: NSButton!
   private var dismissBtn: NSButton!
   private var closeSidebarBtn: NSButton!
   private var closeSidebarBtnSizeConstraint: NSLayoutConstraint!
@@ -106,6 +113,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
   private var videoTabScrollView: SidebarScrollView!
   private var audioTabScrollView: SidebarScrollView!
   private var subtitlesTabScrollView: SidebarScrollView!
+  private var skipIntroTabScrollView: SidebarScrollView!
 
   var downShift: CGFloat = 0 {
     didSet {
@@ -147,11 +155,15 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
     videoTabScrollView = SidebarVideoPane(player: player)
     audioTabScrollView = SidebarAudioPane(player: player)
     subtitlesTabScrollView = SidebarSubtitlesPane(player: player)
+    skipIntroTabScrollView = SidebarSkipIntroPane(player: player)
 
     // set up the tab buttons
 
-    self.tabButtonsSegmentControl = NSSegmentedControl()
-    tabButtonsSegmentControl.segmentCount = 4
+    self.tabButtonsSegmentControl = NeutralSegmentedControl()
+    tabButtonsSegmentControl.segmentCount = 5
+    // Keep the sidebar navigation visually neutral instead of inheriting the user's accent color.
+    // AppKit automatically uses a contrasting dark foreground for this light selected bezel.
+    tabButtonsSegmentControl.selectedSegmentBezelColor = UIHelper.neutralSelectionColor
 
     for config in tabConfig {
       tabButtonsSegmentControl.setImage(config.1, forSegment: config.2)
@@ -202,6 +214,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
     self.videoTabBtn = makeTabButton("Video", image: .tabVideo, tag: 1)
     self.audioTabBtn = makeTabButton("Audio", image: .tabAudio, tag: 2)
     self.subTabBtn = makeTabButton("Subtitles", image: .tabSub, tag: 3)
+    self.skipIntroTabBtn = makeTabButton("Skip Intro", image: .sf("forward.end.fill"), tag: 4)
 
     prefObserver.addAll(.compactUI, .sidebarSettingsDisplayAtLeading, runNow: true) {
       [unowned self] key in
@@ -233,7 +246,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
       return vc
     }
 
-    let tabScrollViews = [layoutTabScrollView, videoTabScrollView, audioTabScrollView, subtitlesTabScrollView]
+    let tabScrollViews = [layoutTabScrollView, videoTabScrollView, audioTabScrollView, subtitlesTabScrollView, skipIntroTabScrollView]
 
     for view in tabScrollViews {
       view?.horizontalScroll = self.switchTabByScroll(_:)
@@ -292,7 +305,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
 
   private func updateTabActiveStatus() {
     let currentTag = currentTab.buttonTag
-    [layoutTabBtn, videoTabBtn, audioTabBtn, subTabBtn].forEach { btn in
+    [layoutTabBtn, videoTabBtn, audioTabBtn, subTabBtn, skipIntroTabBtn].forEach { btn in
       let isActive = currentTag == btn!.tag
       btn!.state = isActive ? .on : .off
     }
@@ -318,7 +331,7 @@ class QuickSettingViewController: NSViewController, SidebarViewController {
 
   func switchTabByScroll(_ isForward: Bool) {
     if isForward {
-      if currentTab.buttonTag < TabViewType.sub.buttonTag {
+      if currentTab.buttonTag < TabViewType.skipIntro.buttonTag {
         switchToTab(.init(buttonTag: currentTab.buttonTag + 1))
       }
     } else {

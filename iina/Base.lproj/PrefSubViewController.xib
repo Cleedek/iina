@@ -997,7 +997,7 @@
                                     </binding>
                                 </connections>
                             </textField>
-                            <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="mqJ-QH-Pfa">
+                            <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="mqJ-QH-Pfa" customClass="NeutralSegmentedControl" customModule="IINA" customModuleProvider="target">
                                 <rect key="frame" x="45" y="53" width="304" height="21"/>
                                 <constraints>
                                     <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="300" id="mlq-Dy-mT3"/>
@@ -1175,7 +1175,7 @@
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                 </textField>
-                <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="pos-Sg-Ctl">
+                <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="pos-Sg-Ctl" customClass="NeutralSegmentedControl" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="120" y="178" width="304" height="21"/>
                     <constraints>
                         <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="300" id="psc-w-cst"/>

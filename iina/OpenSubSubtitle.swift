@@ -127,13 +127,15 @@ class OpenSub {
 
     private var activeSearch: (url: URL, hash: String?, mediaTitle: String)?
 
-    private var languages: [String] = {
-      guard let preferredLanguages = Preference.string(for: .subLang) else {
-        Utility.showAlert("sub_lang_not_set")
-        return ["en"]
-      }
-      return preferredLanguages.components(separatedBy: ",")
-    }()
+    private var languages = Fetcher.preferredLanguages()
+
+    private static func preferredLanguages() -> [String] {
+      let languages = (Preference.string(for: .subLang) ?? "")
+        .components(separatedBy: ",")
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+      return languages.isEmpty ? ["en"] : languages
+    }
 
     /// The new OpenSubtitle API only supports a fixed set of language codes.
     /// Here we cache the result so `obtainLanguageCodes()` only needs to be called once.
@@ -142,6 +144,9 @@ class OpenSub {
     static let shared = Fetcher()
 
     func fetch(from url: URL, withProviderID id: String, playerCore player: PlayerCore) -> Promise<[Subtitle]> {
+      // Preferences are the source of truth. A fetcher can live for the whole process, so refresh
+      // this list for every new search rather than retaining an old in-memory copy.
+      languages = Self.preferredLanguages()
       return login().then { _ in
         self.obtainLanguageCodes()
         }.then {

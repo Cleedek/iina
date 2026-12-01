@@ -549,7 +549,7 @@ fileprivate class PluginDetailsWindow: NSWindow {
     self.loadingIndicator = NSProgressIndicator()
     loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
 
-    self.segControl = NSSegmentedControl()
+    self.segControl = NeutralSegmentedControl()
     segControl.translatesAutoresizingMaskIntoConstraints = false
 
     self.loadingFailedView = NSTextField(labelWithString: l10n.localized(.text_FailedToLoadThePage))

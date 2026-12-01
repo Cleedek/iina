@@ -29,7 +29,7 @@
                         <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                 </textField>
-                <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="yrf-Aq-Gy6">
+                <segmentedControl verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="yrf-Aq-Gy6" customClass="NeutralSegmentedControl" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="22" y="15" width="284" height="23"/>
                     <constraints>
                         <constraint firstAttribute="height" constant="21" id="daU-3D-oN9"/>

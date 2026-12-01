@@ -19,19 +19,16 @@ class PlaySliderCell: NSSliderCell {
     return player
   }
 
-  override var knobThickness: CGFloat {
-    return knobWidth
-  }
+  // Loop markers use the primary knob's metrics for positioning and sizing.
+  // Read them from AppKit so they stay in sync with the native control style.
+  var knobWidth: CGFloat { super.knobThickness }
+  var knobHeight: CGFloat { super.knobThickness }
+  var knobRadius: CGFloat { super.knobThickness / 2 }
 
-  let knobWidth: CGFloat = 3
-  let knobHeight: CGFloat = 15
-  let knobRadius: CGFloat = 1
-  let barRadius: CGFloat = 1.5
-
-  private var knobColor = NSColor.mainSliderKnob
-  private var knobActiveColor = NSColor.mainSliderKnobActive
-  private var barColorLeft = NSColor.mainSliderBarLeft
-  private var barColorRight = NSColor.mainSliderBarRight
+  // Match the volume slider. The playback cell still draws chapters and cache
+  // progress, while AppKit draws the native knob for the current macOS.
+  private var barColorLeft = NSColor.volumeSliderBarLeft
+  private var barColorRight = NSColor.volumeSliderBarRight
 
   var drawChapters = Preference.bool(for: .showChapterPos)
 
@@ -43,61 +40,6 @@ class PlaySliderCell: NSSliderCell {
   }
 
   // MARK:- Displaying the Cell
-
-  override func drawKnob(_ knobRect: NSRect) {
-    let isLightTheme = !controlView!.window!.effectiveAppearance.isDark
-    if isLightTheme {
-      drawKnobWithShadow(knobRect: knobRect)
-    } else {
-      drawKnobOnly(knobRect: knobRect)
-    }
-  }
-
-  @discardableResult
-  private func drawKnobOnly(knobRect: NSRect) -> NSBezierPath {
-    // Round the X position for cleaner drawing
-    let rect = NSMakeRect(round(knobRect.origin.x),
-                          knobRect.origin.y + 0.5 * (knobRect.height - knobHeight),
-                          knobRect.width,
-                          knobHeight)
-
-    let path = NSBezierPath(roundedRect: rect, xRadius: knobRadius, yRadius: knobRadius)
-    (isHighlighted ? knobActiveColor : knobColor).setFill()
-    path.fill()
-    return path
-  }
-
-  private func drawKnobWithShadow(knobRect: NSRect) {
-    NSGraphicsContext.saveGraphicsState()
-
-    let shadow = NSShadow()
-    shadow.shadowBlurRadius = 1
-    shadow.shadowOffset = NSSize(width: 0, height: -0.5)
-    shadow.set()
-
-    let path = drawKnobOnly(knobRect: knobRect)
-
-    /// According to Apple's docs for `NSShadow`: `The default shadow color is black with an alpha of 1/3`
-    if let shadowColor = shadow.shadowColor {
-      path.lineWidth = 0.4
-      shadowColor.setStroke()
-      path.stroke()
-    }
-    NSGraphicsContext.restoreGraphicsState()
-  }
-
-  override func knobRect(flipped: Bool) -> NSRect {
-    let slider = self.controlView as! NSSlider
-    let barRect = barRect(flipped: flipped)
-    let percentage = slider.doubleValue / (slider.maxValue - slider.minValue)
-    // The usable width of the bar is reduced by the width of the knob.
-    let effectiveBarWidth = barRect.width - knobWidth
-    let pos = barRect.origin.x + CGFloat(percentage) * effectiveBarWidth
-    let rect = super.knobRect(flipped: flipped)
-
-    let height: CGFloat = (barRect.origin.y - rect.origin.y) * 2 + barRect.height
-    return NSMakeRect(pos, rect.origin.y, knobWidth, height)
-  }
 
   override func drawBar(inside rect: NSRect, flipped: Bool) {
     let info = playerCore.info
@@ -122,7 +64,7 @@ class PlaySliderCell: NSSliderCell {
 
     NSGraphicsContext.saveGraphicsState()
     let barRect: NSRect = rect
-    let path = NSBezierPath(roundedRect: barRect, xRadius: barRadius, yRadius: barRadius)
+    let path = NSBezierPath(roundedRect: barRect, xRadius: OSCSliderStyle.barRadius, yRadius: OSCSliderStyle.barRadius)
 
     // draw chapters
     // add a rect for each chapter indicator line
@@ -147,11 +89,6 @@ class PlaySliderCell: NSSliderCell {
     let clipL = NSBezierPath(rect: pathLeftRect)
     clipL.append(chapterClip.reversed)
     clipL.addClip()
-
-    if controlView!.window!.effectiveAppearance.isDark {
-      // Clip 1px around the knob
-      path.append(NSBezierPath(rect: NSRect(x: knobPos - 1, y: barRect.origin.y, width: knobWidth + 2, height: barRect.height)).reversed);
-    }
 
     barColorLeft.setFill()
     path.fill()

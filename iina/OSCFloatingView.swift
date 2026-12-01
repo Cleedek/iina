@@ -22,7 +22,7 @@ class OSCFloatingView: TranslucentView {
 
   var xConstraint: NSLayoutConstraint!
   var yConstraint: NSLayoutConstraint!
-//  private leadingTrailingConstraints: NSLayoutConstraint!
+  private var sidebarBoundaryConstraints: [NSLayoutConstraint] = []
 
   var mousePosRelatedToView: CGPoint?
 
@@ -56,7 +56,9 @@ class OSCFloatingView: TranslucentView {
 
     setContent(container)
 
-    widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
+    let minimumWidthConstraint = widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
+    minimumWidthConstraint.priority = .defaultHigh
+    minimumWidthConstraint.isActive = true
 
     prefObserver.add(.useLiquidGlassOSC, runNow: true) { [unowned self] _ in
       setStyle(Preference.liquidGlass(.osc) ? .liquidGlass : .visualEffect)
@@ -73,6 +75,18 @@ class OSCFloatingView: TranslucentView {
     yConstraint = superview!.bottomAnchor.constraint(equalTo: bottomAnchor)
     yConstraint.priority = .defaultHigh
     yConstraint.isActive = true
+  }
+
+  /// Keep the floating OSC inside the portion of the player not occupied by sidebars. Its
+  /// preferred 440pt width has a low priority, so Auto Layout can responsively shrink it before it
+  /// overlaps a panel or the title area.
+  func constrainBetweenSidebars(leading: NSView, trailing: NSView) {
+    NSLayoutConstraint.deactivate(sidebarBoundaryConstraints)
+    sidebarBoundaryConstraints = [
+      leadingAnchor.constraint(greaterThanOrEqualTo: leading.trailingAnchor, constant: 10),
+      trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -10),
+    ]
+    NSLayoutConstraint.activate(sidebarBoundaryConstraints)
   }
 
   override func mouseDown(with event: NSEvent) {

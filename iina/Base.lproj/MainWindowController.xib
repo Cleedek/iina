@@ -91,7 +91,7 @@
         <customView translatesAutoresizingMaskIntoConstraints="NO" id="N3B-DL-XOA">
             <rect key="frame" x="0.0" y="0.0" width="104" height="24"/>
             <subviews>
-                <button translatesAutoresizingMaskIntoConstraints="NO" id="2py-h1-0km">
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="2py-h1-0km" customClass="OSCButton" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="0.0" y="0.0" width="24" height="24"/>
                     <buttonCell key="cell" type="square" bezelStyle="shadowlessSquare" image="volume" imagePosition="only" alignment="center" alternateImage="mute" refusesFirstResponder="YES" imageScaling="proportionallyDown" inset="2" id="XXj-HK-hXa">
                         <behavior key="behavior" pushIn="YES" changeContents="YES" lightByContents="YES"/>
@@ -131,7 +131,7 @@
             <subviews>
                 <slider verticalHuggingPriority="750" mirrorLayoutDirectionWhenInternationalizing="never" translatesAutoresizingMaskIntoConstraints="NO" id="eBP-6g-bAT" customClass="PlaySlider" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="50" y="6" width="400" height="16"/>
-                    <sliderCell key="cell" continuous="YES" refusesFirstResponder="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="f1c-xF-8a2" customClass="PlaySliderCell" customModule="IINA" customModuleProvider="target"/>
+                    <sliderCell key="cell" controlSize="mini" continuous="YES" refusesFirstResponder="YES" state="on" alignment="left" maxValue="100" doubleValue="50" tickMarkPosition="above" sliderType="linear" id="f1c-xF-8a2" customClass="PlaySliderCell" customModule="IINA" customModuleProvider="target"/>
                     <connections>
                         <action selector="playSliderChanges:" target="-2" id="UBG-Ky-3rr"/>
                     </connections>
@@ -180,33 +180,39 @@
             <point key="canvasLocation" x="249" y="659"/>
         </customView>
         <customView placeholderIntrinsicWidth="18" placeholderIntrinsicHeight="24" translatesAutoresizingMaskIntoConstraints="NO" id="8Ej-eH-OR9">
-            <rect key="frame" x="0.0" y="0.0" width="26" height="24"/>
+            <rect key="frame" x="0.0" y="0.0" width="34" height="24"/>
             <subviews>
-                <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" alphaValue="0.5" allowsCharacterPickerTouchBarItem="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Yg9-Sd-sWy" userLabel="Left Button Label">
-                    <rect key="frame" x="1" y="6" width="27" height="13"/>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" refusesFirstResponder="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" alignment="right" title="-32x" id="eCe-SS-Wlj">
-                        <font key="font" metaFont="system" size="10"/>
+                <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" allowsCharacterPickerTouchBarItem="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Yg9-Sd-sWy" userLabel="Left Button Label" customClass="OSCPlaybackSpeedLabel" customModule="IINA" customModuleProvider="target">
+                    <rect key="frame" x="0.0" y="0.0" width="34" height="24"/>
+                    <constraints>
+                        <constraint firstAttribute="height" constant="24" id="MJL-uv-SJ2"/>
+                    </constraints>
+                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" refusesFirstResponder="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" alignment="center" title="0.5x" id="eCe-SS-Wlj">
+                        <font key="font" metaFont="system" size="9"/>
                         <color key="textColor" name="textColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
                 </textField>
             </subviews>
             <constraints>
-                <constraint firstItem="Yg9-Sd-sWy" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="8Ej-eH-OR9" secondAttribute="leading" id="UQy-51-n85"/>
+                <constraint firstItem="Yg9-Sd-sWy" firstAttribute="leading" secondItem="8Ej-eH-OR9" secondAttribute="leading" id="UQy-51-n85"/>
                 <constraint firstItem="Yg9-Sd-sWy" firstAttribute="centerY" secondItem="8Ej-eH-OR9" secondAttribute="centerY" id="WQ5-1e-17L"/>
                 <constraint firstAttribute="trailing" secondItem="Yg9-Sd-sWy" secondAttribute="trailing" id="cjX-bE-au9"/>
-                <constraint firstAttribute="width" constant="26" id="grc-Ve-XDC"/>
+                <constraint firstAttribute="width" constant="34" id="grc-Ve-XDC"/>
                 <constraint firstAttribute="height" constant="24" id="zqT-9O-0G6"/>
             </constraints>
             <point key="canvasLocation" x="-54" y="727"/>
         </customView>
         <customView translatesAutoresizingMaskIntoConstraints="NO" id="Xts-Pc-T8d">
-            <rect key="frame" x="0.0" y="0.0" width="26" height="24"/>
+            <rect key="frame" x="0.0" y="0.0" width="24" height="24"/>
             <subviews>
-                <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" alphaValue="0.5" allowsCharacterPickerTouchBarItem="YES" translatesAutoresizingMaskIntoConstraints="NO" id="QTI-wi-oyB" userLabel="Right Button Label">
-                    <rect key="frame" x="-2" y="6" width="22" height="13"/>
-                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" refusesFirstResponder="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" alignment="left" title="32x" id="ULE-u4-k9L">
-                        <font key="font" metaFont="system" size="10"/>
+                <textField focusRingType="none" horizontalHuggingPriority="251" verticalHuggingPriority="750" allowsCharacterPickerTouchBarItem="YES" translatesAutoresizingMaskIntoConstraints="NO" id="QTI-wi-oyB" userLabel="Right Button Label" customClass="OSCPlaybackSpeedLabel" customModule="IINA" customModuleProvider="target">
+                    <rect key="frame" x="0.0" y="0.0" width="24" height="24"/>
+                    <constraints>
+                        <constraint firstAttribute="height" constant="24" id="YQo-6P-yA8"/>
+                    </constraints>
+                    <textFieldCell key="cell" scrollable="YES" lineBreakMode="clipping" refusesFirstResponder="YES" allowsUndo="NO" sendsActionOnEndEditing="YES" alignment="center" title="2x" id="ULE-u4-k9L">
+                        <font key="font" metaFont="system" size="9.5"/>
                         <color key="textColor" name="textColor" catalog="System" colorSpace="catalog"/>
                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                     </textFieldCell>
@@ -215,16 +221,16 @@
             <constraints>
                 <constraint firstItem="QTI-wi-oyB" firstAttribute="centerY" secondItem="Xts-Pc-T8d" secondAttribute="centerY" id="HgA-Mc-Bhf"/>
                 <constraint firstItem="QTI-wi-oyB" firstAttribute="leading" secondItem="Xts-Pc-T8d" secondAttribute="leading" id="NqC-Xk-Iqd"/>
-                <constraint firstAttribute="trailing" relation="greaterThanOrEqual" secondItem="QTI-wi-oyB" secondAttribute="trailing" id="eQW-Mv-flr"/>
+                <constraint firstAttribute="trailing" secondItem="QTI-wi-oyB" secondAttribute="trailing" id="eQW-Mv-flr"/>
                 <constraint firstAttribute="height" constant="24" id="sLY-0Y-Hql"/>
-                <constraint firstAttribute="width" constant="26" id="zCh-hV-cEH"/>
+                <constraint firstAttribute="width" constant="24" id="zCh-hV-cEH"/>
             </constraints>
             <point key="canvasLocation" x="-145" y="727"/>
         </customView>
         <customView placeholderIntrinsicWidth="184" placeholderIntrinsicHeight="24" translatesAutoresizingMaskIntoConstraints="NO" id="Yv6-0K-6E4">
             <rect key="frame" x="0.0" y="0.0" width="148" height="24"/>
             <subviews>
-                <button translatesAutoresizingMaskIntoConstraints="NO" id="10x-bg-xlj" userLabel="Left Button">
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="10x-bg-xlj" userLabel="Left Button" customClass="OSCButton" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="14" y="0.0" width="24" height="24"/>
                     <buttonCell key="cell" type="square" bezelStyle="shadowlessSquare" image="speedl" imagePosition="only" alignment="center" refusesFirstResponder="YES" imageScaling="proportionallyUpOrDown" inset="2" maxAcceleratorLevel="5" id="ijT-3Y-AK2">
                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES" multiLevelAccelerator="YES"/>
@@ -238,7 +244,7 @@
                         <action selector="leftButtonAction:" target="-2" id="WRV-J4-Hq8"/>
                     </connections>
                 </button>
-                <button translatesAutoresizingMaskIntoConstraints="NO" id="gxw-pJ-Lcg">
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="gxw-pJ-Lcg" customClass="OSCButton" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="62" y="0.0" width="24" height="24"/>
                     <buttonCell key="cell" type="square" bezelStyle="shadowlessSquare" image="play" imagePosition="only" alignment="center" alternateImage="pause" refusesFirstResponder="YES" state="on" imageScaling="proportionallyUpOrDown" inset="2" id="mWQ-R0-GGr">
                         <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
@@ -252,7 +258,7 @@
                         <action selector="playButtonAction:" target="-2" id="JbM-wO-FAa"/>
                     </connections>
                 </button>
-                <button translatesAutoresizingMaskIntoConstraints="NO" id="EIi-qd-glM" userLabel="Right Button">
+                <button translatesAutoresizingMaskIntoConstraints="NO" id="EIi-qd-glM" userLabel="Right Button" customClass="OSCButton" customModule="IINA" customModuleProvider="target">
                     <rect key="frame" x="110" y="0.0" width="24" height="24"/>
                     <buttonCell key="cell" type="square" bezelStyle="shadowlessSquare" image="speed" imagePosition="only" alignment="center" refusesFirstResponder="YES" imageScaling="proportionallyUpOrDown" inset="2" maxAcceleratorLevel="5" id="Aiu-eh-hd9">
                         <behavior key="behavior" lightByBackground="YES" lightByGray="YES" multiLevelAccelerator="YES"/>

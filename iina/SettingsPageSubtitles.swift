@@ -227,7 +227,7 @@ fileprivate class SubtitlesASSView: SettingsAccessory.Base {
   private let secondarySelection: SettingsAccessory.Selection
 
   override init(l10n: SettingsLocalization.Context) {
-    self.segmentControl = NSSegmentedControl(
+    self.segmentControl = NeutralSegmentedControl(
       labels: ["Primary", "Secondary"],
       trackingMode: .selectOne, target: nil, action: nil)
 
@@ -522,6 +522,9 @@ fileprivate class SubtitleSourceView: SettingsAccessory.Base {
   }
 
   @objc private func refreshSubSourceAccessoryView() {
+    if let provider = subSourcePopUpButton.selectedItem?.representedObject as? String {
+      Preference.set(provider, for: .onlineSubProvider)
+    }
     let map = [OnlineSubtitle.Providers.openSub.id: 2, OnlineSubtitle.Providers.assrt.id: 3]
     let id = subSourcePopUpButton.selectedItem?.representedObject as? String ?? ""
     let isSourceFromPlugin = !id.hasPrefix(":")

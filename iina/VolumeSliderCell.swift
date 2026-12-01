@@ -8,6 +8,12 @@
 
 import Cocoa
 
+/// Shared track geometry for the compact sliders in the on-screen controller.
+/// AppKit continues to draw the knobs so their shape follows the current macOS.
+enum OSCSliderStyle {
+  static let barRadius: CGFloat = 1.5
+}
+
 class VolumeSliderCell: NSSliderCell {
 
   override func awakeFromNib() {
@@ -41,8 +47,7 @@ class VolumeSliderCell: NSSliderCell {
     let knobPos: CGFloat = round(knobRect(flipped: flipped).origin.x);
 
     // Round the slider bar ends like is done for the playback progress slider.
-    let radius: CGFloat = 1.5
-    let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+    let path = NSBezierPath(roundedRect: rect, xRadius: OSCSliderStyle.barRadius, yRadius: OSCSliderStyle.barRadius)
 
     // The position at which volume is set to 100 rounded to obtain a pixel perfect clip line.
     let x100 = round(rect.minX + rect.width * CGFloat(100 / maxValue))

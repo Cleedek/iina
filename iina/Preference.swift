@@ -133,6 +133,12 @@ struct Preference {
     static let disableOSDSeekMsg = Key("disableOSDSeekMsg")
     static let disableOSDSpeedMsg = Key("disableOSDSpeedMsg")
 
+    static let autoSkipIntro = Key("autoSkipIntro")
+    static let skipIntroStartOffset = Key("skipIntroStartOffset")
+    static let skipIntroEndOffset = Key("skipIntroEndOffset")
+    static let skipIntroTitleMappings = Key("skipIntroTitleMappings")
+    static let skipIntroCustomTimings = Key("skipIntroCustomTimings")
+
     static let osdAutoHideTimeout = Key("osdAutoHideTimeout")
     static let osdTextSize = Key("osdTextSize")
 
@@ -175,6 +181,7 @@ struct Preference {
     static let sidebarSettingsDisplayAtLeading = Key("sidebarSettingsDisplayAtLeading")
     static let sidebarPlaylistDisplayAtLeading = Key("sidebarPlaylistDisplayAtLeading")
     static let sidebarPluginsDisplayAtLeading = Key("sidebarPluginsDisplayAtLeading")
+    static let openSettingsSidebarOnRightEdgeHover = Key("openSettingsSidebarOnRightEdgeHover")
 
     // Codec
 
@@ -237,9 +244,11 @@ struct Preference {
     static let subMarginY = Key("subMarginY")
     static let subPos = Key("subPos")
     static let secondarySubPos = Key("secondarySubPos")
+    static let subScale = Key("subScale")
     static let subLang = Key("subLang")
     static let onlineSubLanguageFilter = Key("onlineSubLanguageFilter")
     static let onlineSubRowCount = Key("onlineSubRowCount")
+    static let onlineSubSortOrder = Key("onlineSubSortOrder")
     static let primarySubTrackRowCount = Key("primarySubTrackRowCount")
     static let secondarySubTrackRowCount = Key("secondarySubTrackRowCount")
     static let legacyOnlineSubSource = Key("onlineSubSource")
@@ -1028,6 +1037,11 @@ struct Preference {
     .disableOSDPauseResumeMsgs: false,
     .disableOSDSeekMsg: false,
     .disableOSDSpeedMsg: false,
+    .autoSkipIntro: false,
+    .skipIntroStartOffset: Float(0),
+    .skipIntroEndOffset: Float(0),
+    .skipIntroTitleMappings: [String: String](),
+    .skipIntroCustomTimings: [String: Any](),
     .osdAutoHideTimeout: Float(1),
     .osdTextSize: Float(20),
     .softVolume: 100,
@@ -1088,6 +1102,7 @@ struct Preference {
     .sidebarSettingsDisplayAtLeading: false,
     .sidebarPlaylistDisplayAtLeading: false,
     .sidebarPluginsDisplayAtLeading: false,
+    .openSettingsSidebarOnRightEdgeHover: true,
 
     .videoThreads: 0,
     .hardwareDecoder: HardwareDecoderOption.auto.rawValue,
@@ -1138,9 +1153,11 @@ struct Preference {
     .subMarginY: Float(22),
     .subPos: Float(100),
     .secondarySubPos: Float(100),
+    .subScale: Float(1),
     .subLang: "",
     .onlineSubLanguageFilter: "All",
     .onlineSubRowCount: 5,
+    .onlineSubSortOrder: 0,
     .primarySubTrackRowCount: 3,
     .secondarySubTrackRowCount: 3,
     .legacyOnlineSubSource: 1, /* openSub */
@@ -1304,7 +1321,8 @@ struct Preference {
     // See the list in this method's documentation comment for why these settings are not logged.
     let doNotLog: [Key] = [.assrtToken, .controlBarPositionHorizontal, .controlBarPositionVertical,
       .musicModeShowAlbumArt, .musicModeShowPlaylist, .openSubUsername, .playlistWidth,
-      .recentDocuments, .savedAudioFilters, .savedVideoFilters, .softVolume, .watchProperties]
+      .recentDocuments, .savedAudioFilters, .savedVideoFilters, .skipIntroCustomTimings,
+      .skipIntroTitleMappings, .softVolume, .watchProperties]
     // There isn't an enumeration of the settings, so we use the keys in the dictionary containing
     // the defaults. Filter the list to remove the keys we do not want to log and then sort the keys
     // so the log messages are ordered for easier reading.
@@ -1363,6 +1381,7 @@ struct Preference {
            .alwaysOpenInNewWindow,
            .alwaysShowOnTopIcon,
            .audioDriverEnableAVFoundation,
+           .autoSkipIntro,
            .autoRepeat,
            .autoSearchOnlineSub,
            .autoSwitchToMusicMode,
@@ -1404,6 +1423,7 @@ struct Preference {
            .loadIccProfile,
            .musicModeShowAlbumArt,
            .musicModeShowPlaylist,
+           .openSettingsSidebarOnRightEdgeHover,
            .pauseWhenGoesToSleep,
            .pauseWhenInactive,
            .pauseWhenLeavingFullScreen,
@@ -1466,11 +1486,15 @@ struct Preference {
            .controlBarPositionVertical,
            .osdAutoHideTimeout,
            .osdTextSize,
+           .skipIntroStartOffset,
+           .skipIntroEndOffset,
            .subBlur,
            .subBorderSize,
            .subMarginX,
            .subMarginY,
            .subPos,
+           .secondarySubPos,
+           .subScale,
            .subShadowSize,
            .subSpacing,
            .subTextSize:

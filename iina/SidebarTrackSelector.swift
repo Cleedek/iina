@@ -153,11 +153,11 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
   }
 
   private func makeExtractCell(for track: MPVTrack?, at row: Int) -> NSView {
-    guard row > 0, let track, !track.isExternal else { return NSView() }
+    guard row > 0, let track else { return NSView() }
 
     let cell = NSTableCellView()
     let button = NSButton(
-      image: NSImage(named: NSImage.shareTemplateName)!,
+      image: NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: nil)!,
       target: self,
       action: #selector(extractSubtitleAction(_:))
     )
@@ -168,7 +168,17 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     button.contentTintColor = .secondaryLabelColor
     button.translatesAutoresizingMaskIntoConstraints = false
     button.tag = row - 1
-    button.toolTip = "Extract subtitle to file"
+    let hasSource = subtitleSource(for: track) != nil
+    let canConvert = canConvertToSRT(track)
+    button.isEnabled = hasSource && canConvert
+    button.toolTip = if !hasSource {
+      NSLocalizedString("sidebar.subtitle.download.source_unavailable", comment: "Subtitle source is unavailable")
+    } else if !canConvert {
+      NSLocalizedString("sidebar.subtitle.download.requires_ocr", comment: "Image subtitle requires OCR")
+    } else {
+      NSLocalizedString("sidebar.subtitle.download.tooltip", comment: "Download subtitle as SRT")
+    }
+    button.setAccessibilityLabel(button.toolTip)
     cell.addSubview(button)
     NSLayoutConstraint.activate([
       button.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
@@ -181,53 +191,76 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
 
   @objc private func extractSubtitleAction(_ sender: NSButton) {
     guard let track = player.info.trackList(trackType)[at: sender.tag],
-          !track.isExternal,
-          let videoURL = player.info.currentURL,
-          !player.info.isNetworkResource,
-          let ffIndex = track.ffIndex else {
-      Logger.log("Cannot extract subtitle: track or ff-index is unavailable", level: .error)
+          canConvertToSRT(track),
+          let (sourceURL, streamIndex) = subtitleSource(for: track) else {
+      Logger.log("Cannot download subtitle: its source is unavailable or it cannot be converted to SRT", level: .error)
       return
     }
 
-    let fileExtension: String
-    switch track.codec?.lowercased() {
-    case "subrip", "srt", "mov_text", "tx3g": fileExtension = "srt"
-    case "ass", "ssa": fileExtension = "ass"
-    case "webvtt", "vtt": fileExtension = "vtt"
-    case "dvd_subtitle", "dvdsub": fileExtension = "sub"
-    case "hdmv_pgs_subtitle", "pgssub": fileExtension = "sup"
-    default: fileExtension = "srt"
+    let baseName = if track.isExternal {
+      sourceURL.deletingPathExtension().lastPathComponent
+    } else {
+      "\(sourceURL.deletingPathExtension().lastPathComponent).\(track.lang ?? "und").\(track.id)"
     }
-
-    let outputName = "\(videoURL.deletingPathExtension().lastPathComponent).\(track.lang ?? "und").\(track.id).\(fileExtension)"
-    let outputURL = videoURL.deletingLastPathComponent().appendingPathComponent(outputName)
-
-    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+    let title = NSLocalizedString("sidebar.subtitle.download.title", comment: "Download Subtitle")
+    Utility.quickSavePanel(title: title, filename: "\(baseName).srt", types: ["srt"], sheetWindow: player.currentWindow) {
+      [weak self] destinationURL in
       guard let self else { return }
-      let success = FFmpegController.extractSubtitle(
-        fromFile: videoURL.path,
-        streamIndex: Int32(ffIndex),
-        toOutputPath: outputURL.path
-      )
-      DispatchQueue.main.async {
-        if success {
-          self.player.sendOSD(.custom("Subtitle extracted: \(outputName)"))
-          Logger.log("Extracted subtitle track \(track.id) to \(outputURL.path)")
-        } else {
-          Logger.log("Failed to extract subtitle track \(track.id)", level: .error)
-          let alert = NSAlert()
-          alert.messageText = "Subtitle Extraction Failed"
-          alert.informativeText = "Could not extract this subtitle track. Its codec may not support direct extraction."
-          alert.alertStyle = .warning
-          alert.addButton(withTitle: NSLocalizedString("general.ok", comment: "OK"))
-          if let window = self.player.currentWindow {
-            alert.beginSheetModal(for: window)
-          } else {
-            alert.runModal()
+      DispatchQueue.global(qos: .userInitiated).async {
+        let temporaryURL = FileManager.default.temporaryDirectory
+          .appendingPathComponent("IINA-Subtitle-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+
+        let converted = FFmpegController.convertSubtitleToSRT(
+          fromFile: sourceURL.path,
+          streamIndex: streamIndex,
+          toOutputPath: temporaryURL.path
+        )
+        do {
+          guard converted else { throw SubtitleDownloadError.conversionFailed }
+          let data = try Data(contentsOf: temporaryURL)
+          try data.write(to: destinationURL, options: .atomic)
+          DispatchQueue.main.async {
+            self.player.sendOSD(.custom(String(
+              format: NSLocalizedString("osd.subtitle.downloaded", comment: "Subtitle saved as %@"),
+              destinationURL.lastPathComponent
+            )))
+            Logger.log("Downloaded subtitle track \(track.id) as SRT to \(destinationURL.path)")
+          }
+        } catch {
+          DispatchQueue.main.async {
+            Logger.log("Failed to download subtitle track \(track.id): \(error.localizedDescription)", level: .error)
+            Utility.showAlert("error_saving_file", arguments: [
+              NSLocalizedString("track.sub", comment: "Subtitle"),
+              NSLocalizedString("sidebar.subtitle.download.failed", comment: "The subtitle could not be converted to SRT.")
+            ])
           }
         }
       }
     }
+  }
+
+  private func canConvertToSRT(_ track: MPVTrack) -> Bool {
+    // Let FFmpeg inspect tracks whose codec metadata has not arrived yet. Known bitmap codecs
+    // remain disabled without making the user discover the limitation through a failed export.
+    guard let codec = track.codec else { return true }
+    return FFmpegController.canConvertSubtitleToSRT(withCodecName: codec)
+  }
+
+  private func subtitleSource(for track: MPVTrack) -> (URL, Int32)? {
+    if let filename = track.externalFilename, !filename.isEmpty {
+      let url = URL(fileURLWithPath: filename)
+      return FileManager.default.fileExists(atPath: url.path) ? (url, -1) : nil
+    }
+    guard !player.info.isNetworkResource,
+          let sourceURL = player.info.currentURL,
+          sourceURL.isFileURL,
+          let ffIndex = track.ffIndex else { return nil }
+    return (sourceURL, Int32(ffIndex))
+  }
+
+  private enum SubtitleDownloadError: Error {
+    case conversionFailed
   }
 
   private func makeCell(identifier: NSUserInterfaceItemIdentifier, columnID: NSUserInterfaceItemIdentifier) -> CellView {

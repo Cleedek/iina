@@ -243,7 +243,7 @@ fileprivate class LoadSubtitleView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    let loadSubSegment = NSSegmentedControl(
+    let loadSubSegment = NeutralSegmentedControl(
       labels: [NSLocalizedString("sidebar.load_subtitle", comment: ""), ""],
       trackingMode: .momentary,
       target: self,
@@ -362,7 +362,7 @@ fileprivate class SubDelayView: SidebarSliderView {
   }
 
   override func resetButtonAction() {
-    player.setAudioDelay(0)
+    player.setSubDelay(0, forPrimary: isPrimary)
   }
 }
 
@@ -381,12 +381,14 @@ fileprivate class SubPositionDelayView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    self.primarySwitch = NSSegmentedControl()
+    self.primarySwitch = NeutralSegmentedControl()
     primarySwitch.controlSize = .small
     primarySwitch.segmentCount = 2
     primarySwitch.setLabel(NSLocalizedString("sidebar.primary", comment: ""), forSegment: 0)
     primarySwitch.setLabel(NSLocalizedString("sidebar.secondary", comment: ""), forSegment: 1)
     primarySwitch.selectedSegment = 0
+    primarySwitch.target = self
+    primarySwitch.action = #selector(switchAction(_:))
     primarySwitch.setContentHuggingPriority(.init(100), for: .horizontal)
 
     self.positionSlider = NSSlider()
@@ -426,6 +428,7 @@ fileprivate class SubPositionDelayView: NSView {
   }
 
   private func update() {
+    delayView.isPrimary = isPrimary
     updatePosition()
     delayView.update()
   }

@@ -13,6 +13,7 @@ fileprivate let PlaylistMinWidth: CGFloat = 240
 fileprivate let PlaylistMaxWidth: CGFloat = 800
 fileprivate let SideBarAnimationDuration = 0.24
 fileprivate let SideBarEdgeMargin: CGFloat = 8
+fileprivate let SettingsEdgeHoverWidth: CGFloat = 16
 
 /// View controllers that can be embedded in a sidebar implement this.
 protocol SidebarViewController {
@@ -65,6 +66,8 @@ class SidebarController: NSObject {
     let view: SideBarView
     var widthConstraint: NSLayoutConstraint!
     var edgeConstraint: NSLayoutConstraint!
+    var topConstraint: NSLayoutConstraint!
+    var bottomConstraint: NSLayoutConstraint!
     var status: ViewType = .hidden {
       didSet { NotificationCenter.default.post(name: .iinaSidebarStatusChanged, object: nil) }
     }
@@ -82,6 +85,7 @@ class SidebarController: NSObject {
 
   unowned let mainWindow: MainWindowController
   let prefObserver = Preference.Observer()
+  private var settingsEdgeHoverTimer: Timer?
 
   init(mainWindow: MainWindowController) {
     self.mainWindow = mainWindow
@@ -140,7 +144,16 @@ class SidebarController: NSObject {
     contentView.addSubview(trailingSidebar.view)
     contentView.addSubview(leadingSidebar.view)
     for panel in sideBars {
-      panel.view.padding(.bottom(panel.visibleEdgeMargin), .top(panel.visibleEdgeMargin))
+      panel.topConstraint = panel.view.topAnchor.constraint(
+        equalTo: contentView.topAnchor,
+        constant: panel.visibleEdgeMargin
+      )
+      panel.bottomConstraint = contentView.bottomAnchor.constraint(
+        equalTo: panel.view.bottomAnchor,
+        constant: panel.visibleEdgeMargin
+      )
+      panel.topConstraint.isActive = true
+      panel.bottomConstraint.isActive = true
       panel.widthConstraint = panel.view.widthAnchor.constraint(equalToConstant: 60)
       panel.widthConstraint.isActive = true
       switch panel.side {
@@ -185,6 +198,43 @@ class SidebarController: NSObject {
     } || event.inAnyOf([subPopoverView])
   }
 
+  /// Reveals Settings after the pointer deliberately rests against the player's right edge.
+  /// A short dwell avoids opening the panel while the pointer merely crosses the edge.
+  func handleMouseMoved(_ event: NSEvent) {
+    guard Preference.bool(for: .openSettingsSidebarOnRightEdgeHover),
+          !isAnyVisible,
+          !mainWindow.isInInteractiveMode,
+          isMouseAtRightEdge(event.locationInWindow) else {
+      cancelSettingsEdgeHover()
+      return
+    }
+    guard settingsEdgeHoverTimer == nil else { return }
+    settingsEdgeHoverTimer = Timer.scheduledTimerInCommonMode(withTimeInterval: 0.3, repeats: false) {
+      [weak self] _ in
+      guard let self else { return }
+      self.settingsEdgeHoverTimer = nil
+      guard Preference.bool(for: .openSettingsSidebarOnRightEdgeHover),
+            !self.isAnyVisible,
+            self.isMouseAtRightEdge() else { return }
+      self.showSettings(force: true, hideIfAlreadyShown: false)
+    }
+  }
+
+  private func isMouseAtRightEdge(_ locationInWindow: NSPoint? = nil) -> Bool {
+    guard let window = mainWindow.window, window.isKeyWindow, let contentView = window.contentView else { return false }
+    let windowPoint = locationInWindow ?? window.mouseLocationOutsideOfEventStream
+    let point = contentView.convert(windowPoint, from: nil)
+    let bounds = contentView.bounds
+    let isWithinVerticalEdge = point.y >= bounds.minY && point.y <= bounds.maxY
+    let isWithinRightEdge = point.x >= bounds.maxX - SettingsEdgeHoverWidth && point.x <= bounds.maxX + 1
+    return isWithinVerticalEdge && isWithinRightEdge
+  }
+
+  private func cancelSettingsEdgeHover() {
+    settingsEdgeHoverTimer?.invalidate()
+    settingsEdgeHoverTimer = nil
+  }
+
   private func side(for type: ViewType) -> Side {
     switch type {
     case .playlist:
@@ -222,13 +272,6 @@ class SidebarController: NSObject {
     let clamped = newWidth.clamped(to: PlaylistMinWidth...maxWidth)
     let panel = sideBar(for: side)
     panel.widthConstraint.constant = clamped
-    // Keep the title text container flush against the (resizing) sidebar's inner edge — this also
-    // triggers Titlebar.layout(), which refreshes the fade mask off the new sidebar frame.
-    setTitlebarConstraint(
-      for: side,
-      titlebarConstantWhenShown(width: clamped, margin: panel.visibleEdgeMargin, side: side),
-      animated: false
-    )
     return true
   }
 
@@ -240,6 +283,8 @@ class SidebarController: NSObject {
       Preference.set(Int(sideBar(for: side).widthConstraint.constant), for: .playlistWidth)
       return true
     }
+    // Never interpret a control click inside a sidebar as a click on the video behind it.
+    guard !isEventCoveringVisibleSidebar(event) else { return false }
     let isSingleClick = event.clickCount <= 1 && mainWindow.videoView.lastEventId == event.eventNumber
     if isSingleClick && isAnyVisible && Preference.bool(for: .edgeToEdgeVideo) {
       hideAllSideBars()
@@ -275,19 +320,58 @@ class SidebarController: NSObject {
     AccessibilityPreferences.motionReductionEnabled && !Preference.bool(for: PK.disableAnimations)
   }
 
-  /// Constant for the titlebar edge constraint when this side's sidebar is fully shown — sits the
-  /// title text container flush against the sidebar's inner edge.
-  private func titlebarConstantWhenShown(width: CGFloat, margin: CGFloat, side: Side) -> CGFloat {
-    width + margin
+  /// The sidebar is shortened vertically around the titlebar and docked controls, so the chrome
+  /// can always keep the full player width instead of being clipped horizontally.
+  private func resetHorizontalChromeInsets(for side: Side, animated: Bool = true) {
+    if side == .leading {
+      mainWindow.titleBarView.setLeadingConstraint(0, animated: animated)
+      mainWindow.oscBottomView.setLeadingConstraint(0, animated: animated)
+    } else {
+      mainWindow.titleBarView.setTrailingConstraint(0, animated: animated)
+      mainWindow.oscBottomView.setTrailingConstraint(0, animated: animated)
+    }
   }
 
-  private func setTitlebarConstraint(for side: Side, _ constant: CGFloat, animated: Bool = true) {
-    if side == .leading {
-      mainWindow.titleBarView.setLeadingConstraint(constant, animated: animated)
-      mainWindow.oscBottomView.setLeadingConstraint(constant, animated: animated)
-    } else {
-      mainWindow.titleBarView.setTrailingConstraint(constant, animated: animated)
-      mainWindow.oscBottomView.setTrailingConstraint(constant, animated: animated)
+  /// Reflow sidebars around the selected OSC layout. This keeps top and bottom controllers intact
+  /// instead of cutting them off horizontally, while floating controls use their sidebar boundary
+  /// constraints to occupy only the remaining space.
+  func updateOSCAvoidance() {
+    guard let contentView = mainWindow.window?.contentView else { return }
+
+    for panel in sideBars {
+      panel.topConstraint?.isActive = false
+      panel.bottomConstraint?.isActive = false
+
+      // In a normal window this starts below the filename and traffic lights. In full screen the
+      // titlebar is parked just above the content, except when it contains the top OSC; the same
+      // anchor therefore adapts correctly to both states.
+      panel.topConstraint = panel.view.topAnchor.constraint(
+        equalTo: mainWindow.titleBarView.bottomAnchor,
+        constant: panel.visibleEdgeMargin
+      )
+
+      switch mainWindow.currentOSCPosition {
+      case .top:
+        panel.bottomConstraint = contentView.bottomAnchor.constraint(
+          equalTo: panel.view.bottomAnchor,
+          constant: panel.visibleEdgeMargin
+        )
+      case .bottom:
+        panel.bottomConstraint = mainWindow.oscBottomView.topAnchor.constraint(
+          equalTo: panel.view.bottomAnchor,
+          constant: panel.visibleEdgeMargin
+        )
+      case .floating:
+        panel.bottomConstraint = contentView.bottomAnchor.constraint(
+          equalTo: panel.view.bottomAnchor,
+          constant: panel.visibleEdgeMargin
+        )
+      }
+
+      panel.topConstraint.isActive = true
+      panel.bottomConstraint.isActive = true
+
+      resetHorizontalChromeInsets(for: panel.side, animated: false)
     }
   }
 
@@ -313,11 +397,7 @@ class SidebarController: NSObject {
     // `isHidden=true`; slide-in starts off-screen with `isHidden=false`.
     if useFadeForSidebar {
       panel.edgeConstraint.constant = margin
-      setTitlebarConstraint(
-        for: panel.side,
-        titlebarConstantWhenShown(width: width, margin: margin, side: panel.side),
-        animated: false
-      )
+      resetHorizontalChromeInsets(for: panel.side, animated: false)
     } else {
       panel.edgeConstraint.constant = -width
       panel.view.isHidden = false
@@ -335,10 +415,6 @@ class SidebarController: NSObject {
         panel.view.animator().isHidden = false
       } else {
         panel.edgeConstraint.animator().constant = margin
-        setTitlebarConstraint(
-          for: panel.side,
-          titlebarConstantWhenShown(width: width, margin: margin, side: panel.side)
-        )
       }
     }) {
       panel.animationState = .shown
@@ -369,7 +445,6 @@ class SidebarController: NSObject {
         panel.view.animator().alphaValue = 0
       } else {
         panel.edgeConstraint.animator().constant = -currWidth
-        setTitlebarConstraint(for: panel.side, 0)
       }
     }) {
       // A new show may have started during the hide animation; only finalize if we still mean to hide.

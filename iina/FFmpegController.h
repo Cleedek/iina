@@ -66,17 +66,22 @@
 
 + (nullable NSDictionary *)probeVideoInfoForFile:(nonnull NSString *)file;
 
-/// Extract an embedded subtitle track from a video file and write it to the given output path.
+/// Whether the named subtitle codec contains text that can be converted to SubRip.
+/// - Parameter codecName: The FFmpeg codec name reported by mpv.
+/// - Returns: YES when the codec is a text subtitle codec, NO otherwise.
++ (BOOL)canConvertSubtitleToSRTWithCodecName:(nonnull NSString *)codecName;
+
+/// Convert a subtitle track to a SubRip subtitle file.
 ///
-/// This method opens the file, locates the subtitle stream at the given index, and remuxes
-/// it into a standalone subtitle file. The output format is inferred from the output path extension.
+/// This method decodes the selected text subtitle stream and encodes it as SubRip. Image-based
+/// subtitle streams cannot be converted because doing so would require optical character recognition.
 /// - Parameters:
-///   - file: Path to the input video file.
-///   - streamIndex: The index of the subtitle stream within the container (0-based across all streams).
-///   - outputPath: The destination path for the extracted subtitle file.
+///   - file: Path to the input media or external subtitle file.
+///   - streamIndex: The index of the subtitle stream within the container, or -1 to use the first subtitle stream.
+///   - outputPath: The destination path for the converted SRT file.
 /// - Returns: YES on success, NO on failure.
-+ (BOOL)extractSubtitleFromFile:(nonnull NSString *)file
-                    streamIndex:(int)streamIndex
-                   toOutputPath:(nonnull NSString *)outputPath;
++ (BOOL)convertSubtitleToSRTFromFile:(nonnull NSString *)file
+                         streamIndex:(int)streamIndex
+                        toOutputPath:(nonnull NSString *)outputPath;
 
 @end

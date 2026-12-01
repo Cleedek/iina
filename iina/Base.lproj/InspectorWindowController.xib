@@ -1344,7 +1344,7 @@
                 <allowedToolbarItems>
                     <toolbarItem implicitItemIdentifier="6FD6B3BA-19C9-44B4-869A-0A2818F4D29B" label="" paletteLabel="" sizingBehavior="auto" id="Yec-5l-aUs">
                         <nil key="toolTip"/>
-                        <segmentedControl key="view" verticalHuggingPriority="750" id="0rt-Td-kr8">
+                        <segmentedControl key="view" verticalHuggingPriority="750" id="0rt-Td-kr8" customClass="NeutralSegmentedControl" customModule="IINA" customModuleProvider="target">
                             <rect key="frame" x="0.0" y="14" width="204" height="20"/>
                             <autoresizingMask key="autoresizingMask"/>
                             <segmentedCell key="cell" controlSize="small" borderStyle="border" alignment="left" style="rounded" trackingMode="selectOne" id="Fqo-1c-3L1">

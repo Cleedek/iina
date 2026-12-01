@@ -135,7 +135,7 @@ fileprivate class AspectRatioView: NSScrollView {
     hasHorizontalScroller = true
     autohidesScrollers = true
 
-    self.segmentControl = NSSegmentedControl(
+    self.segmentControl = NeutralSegmentedControl(
       labels: AppData.aspectsInPanel,
       trackingMode: .selectOne,
       target: self, action: #selector(aspectRatioAction)
@@ -203,7 +203,7 @@ fileprivate class CropView: NSScrollView {
     hasHorizontalScroller = true
     autohidesScrollers = true
 
-    self.segmentControl = NSSegmentedControl(
+    self.segmentControl = NeutralSegmentedControl(
       labels: AppData.cropsInPanel + [NSLocalizedString("menu.crop_custom", comment: "")],
       trackingMode: .selectOne,
       target: self, action: #selector(cropAction)
@@ -259,7 +259,7 @@ fileprivate class RotationView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    self.segmentControl = NSSegmentedControl(
+    self.segmentControl = NeutralSegmentedControl(
       labels: AppData.rotations.map { "\($0)°" },
       trackingMode: .selectOne,
       target: self, action: #selector(rotationAction)

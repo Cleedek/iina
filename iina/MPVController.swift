@@ -506,6 +506,8 @@ class MPVController: NSObject {
 
     setUserOption(PK.subPos, type: .float, forName: MPVOption.Subtitles.subPos, verboseIfDefault: true)
     setUserOption(PK.secondarySubPos, type: .float, forName: MPVOption.Subtitles.secondarySubPos, verboseIfDefault: true)
+    setUserOption(PK.subScale, type: .float, forName: MPVOption.Subtitles.subScale,
+                  verboseIfDefault: true)
 
     setUserOption(PK.subLang, type: .string, forName: MPVOption.TrackSelection.slang, level: .verbose)
 

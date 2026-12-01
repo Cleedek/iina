@@ -212,15 +212,22 @@ class SidebarLayoutPane: SidebarScrollView {
     let container = NSView()
     container.setContentHuggingPriority(.init(200), for: .horizontal)
 
-    let label = createSectionTitle("Sidebar Position")
+    let label = createSectionTitle("Sidebar")
     let config = [
       ("gearshape.fill", "Settings", Preference.Key.sidebarSettingsDisplayAtLeading),
       ("list.bullet.rectangle.fill", "Playlist and Chapters", Preference.Key.sidebarPlaylistDisplayAtLeading),
       ("puzzlepiece.extension.fill", "Plugins", Preference.Key.sidebarPluginsDisplayAtLeading),
     ]
-    let stack = Container(ui.vStack(
-      spacing: .sidebarSettingsSpacing,
-      config.map { img, text, key in
+    let sidebarRows: [NSView] = [
+      ui.hStack(
+        ui.image("rectangle.rightthird.inset.filled", size: 16),
+        ui.label("sidebar.open_settings_on_edge", wrapping: true, isSmall: true),
+        ui.flexibleSpace(),
+        ui.toggleButton(bindTo: .openSettingsSidebarOnRightEdgeHover, size: .mini)
+      ),
+      ui.label("sidebar.open_settings_on_edge_help", wrapping: true, isSmall: true, isSecondary: true),
+      createSectionTitle("Sidebar Position"),
+    ] + config.map { img, text, key in
         ui.hStack(
           ui.image(img),
           ui.label(text),
@@ -228,7 +235,7 @@ class SidebarLayoutPane: SidebarScrollView {
           SidebarPosSwitch(key),
         )
       }
-    )) {
+    let stack = Container(ui.vStack(spacing: .sidebarSettingsSpacing, sidebarRows)) {
       $0.padding(.all(.sidebarContainerPadding))
     }
 
@@ -324,9 +331,9 @@ fileprivate class OSCLayoutSelector: NSBox {
     
     var isActive: Bool = false {
       didSet {
-        animator().borderColor = isActive ? .controlAccentColor : .separatorColor
+        animator().borderColor = isActive ? UIHelper.neutralSelectionColor : .separatorColor
         animator().borderWidth = isActive ? 2 : 1
-        animator().fillColor = isActive ? .controlAccentColor.withAlphaComponent(0.1) :
+        animator().fillColor = isActive ? UIHelper.neutralSelectionColor.withAlphaComponent(0.12) :
           .gray.withAlphaComponent(0.1)
       }
     }
@@ -377,7 +384,7 @@ fileprivate class OSCLayoutSelector: NSBox {
 }
 
 
-fileprivate class ThemeSwitch: NSSegmentedControl {
+fileprivate class ThemeSwitch: NeutralSegmentedControl {
   private let key: Preference.Key
   let prefObserver = Preference.Observer()
 
@@ -409,7 +416,7 @@ fileprivate class ThemeSwitch: NSSegmentedControl {
 }
 
 
-fileprivate class SidebarPosSwitch: NSSegmentedControl {
+fileprivate class SidebarPosSwitch: NeutralSegmentedControl {
   private let key: Preference.Key
   let prefObserver = Preference.Observer()
 

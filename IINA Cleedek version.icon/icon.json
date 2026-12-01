@@ -1,0 +1,154 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : "system-light"
+    },
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
+    }
+  ],
+  "groups" : [
+    {
+      "blur-material" : 0.9,
+      "hidden" : false,
+      "layers" : [
+        {
+          "image-name" : "Rectangle 13.svg",
+          "name" : "Rectangle 13",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -325.7131658759637,
+              0
+            ]
+          }
+        },
+        {
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "Rectangle 14.svg",
+          "name" : "Rectangle 14",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -216.8275722655784,
+              0
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.39209,0.84717,0.93311,1.00000",
+              "display-p3:0.27832,0.62354,0.96875,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5,
+                "y" : 0
+              },
+              "stop" : {
+                "x" : 0.5,
+                "y" : 0.7
+              }
+            }
+          },
+          "image-name" : "Vector 1.svg",
+          "name" : "Vector 1",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              121.74306117612355,
+              0.2872658028678643
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Main",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0.5
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "blur-material" : null,
+      "hidden" : false,
+      "layers" : [
+        {
+          "image-name" : "Rectangle 13.svg",
+          "name" : "Rectangle 13",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -325.7131658759637,
+              0
+            ]
+          }
+        },
+        {
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "Rectangle 14.svg",
+          "name" : "Rectangle 14",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              -216.8275722655784,
+              0
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.39209,0.84717,0.93311,1.00000",
+              "display-p3:0.27832,0.62354,0.96875,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5,
+                "y" : 0
+              },
+              "stop" : {
+                "x" : 0.5,
+                "y" : 0.7
+              }
+            }
+          },
+          "image-name" : "Vector 1.svg",
+          "name" : "Vector 1",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              121.74306117612355,
+              0.2872658028678643
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Main",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

@@ -44,6 +44,7 @@ class Titlebar: NSView {
   private var container: NSStackView!
   private var titlebarContainer: NSView!
   private var titleHeightConstraint: NSLayoutConstraint!
+  private var heightConstraint: NSLayoutConstraint!
   private var titleLeadingConstraint: NSLayoutConstraint!
   private var trailingConstraint: NSLayoutConstraint!
   private var topConstraint: NSLayoutConstraint!
@@ -54,6 +55,9 @@ class Titlebar: NSView {
   var oscView: TimeLabelOverflowedStackView!
   private var oscContainer: NSView!
   private var oscLeadingConstraint: NSLayoutConstraint!
+
+  private var hasOSC = false
+  private var isInFullScreen = false
 
   init(mainWindow: MainWindowController) {
     self.mainWindow = mainWindow
@@ -83,6 +87,9 @@ class Titlebar: NSView {
     super.init(frame: .zero)
 
     translatesAutoresizingMaskIntoConstraints = false
+
+    heightConstraint = heightAnchor.constraint(equalToConstant: LayoutValue.titlebarHeight.get())
+    heightConstraint.isActive = true
 
     background.blendingMode = .withinWindow
     background.material = .titlebar
@@ -188,6 +195,9 @@ class Titlebar: NSView {
       oscLeadingConstraint = oscView.leadingAnchor
         .constraint(equalTo: oscContainer.leadingAnchor, constant: 6)
       oscLeadingConstraint.isActive = true
+
+      LayoutValue.titlebarHeight.use { [weak self] _ in self?.updateHeight() }
+      LayoutValue.oscBottomMargin.use { [weak self] _ in self?.updateHeight() }
     }
 
     updateShadow()
@@ -211,6 +221,8 @@ class Titlebar: NSView {
   }
 
   func update(hasOSC: Bool, inFullScreen: Bool) {
+    self.hasOSC = hasOSC
+    self.isInFullScreen = inFullScreen
     // when in full screen, the OSC should have a top padding
     topConstraint.constant = inFullScreen ? 8 : 0
     // show/hide title or OSC
@@ -223,12 +235,22 @@ class Titlebar: NSView {
     } else {
       container.setVisibilityPriority(.notVisible, for: oscContainer)
     }
+    updateHeight()
     // show systsem titlebar when in fullscreen
     if !useSystemTitle {
       window?.titleVisibility = inFullScreen ? .visible : .hidden
     }
     // update vertical constraint
     updateVerticalConstraint(isDisplaying: !inFullScreen || hasOSC)
+  }
+
+  /// Keep the titlebar at the height of its visible rows. Without an explicit height, constraints
+  /// from an adjacent sidebar can stretch this view and collapse the sidebar to the opposite edge.
+  private func updateHeight() {
+    let titleHeight = hasOSC && isInFullScreen ? 0 : LayoutValue.titlebarHeight.get()
+    let oscHeight = hasOSC ? 24 + LayoutValue.oscBottomMargin.get() : 0
+    let fullScreenTopInset: CGFloat = isInFullScreen && hasOSC ? 8 : 0
+    heightConstraint.constant = titleHeight + oscHeight + fullScreenTopInset
   }
 
   func updateOnTopIcon() {

@@ -211,6 +211,9 @@ class PrefSubViewController: PreferenceViewController, PreferenceWindowEmbeddabl
   }
 
   @IBAction func onlineSubSourceAction(_ sender: NSPopUpButton) {
+    if let provider = sender.selectedItem?.representedObject as? String {
+      Preference.set(provider, for: .onlineSubProvider)
+    }
     refreshSubSourceAccessoryView()
   }
 

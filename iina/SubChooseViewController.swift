@@ -70,7 +70,7 @@ class SubChooseViewController: NSViewController {
       guard isViewLoaded else { return }
       isSearching ? searchProgress.startAnimation(nil) : searchProgress.stopAnimation(nil)
       addLanguageButton.isEnabled = !isSearching
-      downloadBtn.isEnabled = !isSearching && tableView.selectedRow != -1
+      updateDownloadButtonState()
     }
   }
 
@@ -81,7 +81,7 @@ class SubChooseViewController: NSViewController {
 
   var searchTerm: String?
 
-  private var languageFilter: NSSegmentedControl!
+  private var languageFilter: LanguageFilterSegmentedControl!
   private var addLanguageButton: NSPopUpButton!
   private var searchProgress: NSProgressIndicator!
   private var rowStepper: NSStepper!
@@ -125,6 +125,7 @@ class SubChooseViewController: NSViewController {
       NSLocalizedString("Oldest First", comment: ""),
       NSLocalizedString("Most Downloaded", comment: "")
     ])
+    sortMenu.selectItem(at: Preference.integer(for: .onlineSubSortOrder).clamped(to: 0...3))
     sortMenu.translatesAutoresizingMaskIntoConstraints = false
     sortMenu.action = #selector(sortMenuAction(_:))
     view.addSubview(sortMenu)
@@ -141,15 +142,21 @@ class SubChooseViewController: NSViewController {
     }
 
     // 4. Create Language Filter (Chips)
-    languageFilter = NSSegmentedControl()
-    languageFilter.segmentStyle = .roundRect
+    languageFilter = LanguageFilterSegmentedControl()
+    languageFilter.segmentStyle = .automatic
+    if #available(macOS 26.0, *) {
+      languageFilter.borderShape = .automatic
+    }
+    if #available(macOS 27.0, *) {
+      languageFilter.role = .valueSelection
+    }
     languageFilter.trackingMode = .selectOne
     languageFilter.translatesAutoresizingMaskIntoConstraints = false
     languageFilter.target = self
     languageFilter.action = #selector(languageFilterAction(_:))
-    let doubleClickRecognizer = NSClickGestureRecognizer(target: self, action: #selector(languageFilterDoubleClick(_:)))
-    doubleClickRecognizer.numberOfClicksRequired = 2
-    languageFilter.addGestureRecognizer(doubleClickRecognizer)
+    languageFilter.contextMenuProvider = { [weak self] segment in
+      self?.languageContextMenu(for: segment)
+    }
     view.addSubview(languageFilter)
 
     addLanguageButton = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -186,6 +193,7 @@ class SubChooseViewController: NSViewController {
     downloadBtn.translatesAutoresizingMaskIntoConstraints = false
     cancelBtn.translatesAutoresizingMaskIntoConstraints = false
     instructionLabel.isHidden = true
+    downloadBtn.isBordered = cancelBtn.isBordered
 
     NSLayoutConstraint.activate([
       // First Row: Search, Stepper, Label, Sort
@@ -209,14 +217,14 @@ class SubChooseViewController: NSViewController {
       languageFilter.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 8),
       languageFilter.heightAnchor.constraint(equalToConstant: 24),
 
-      addLanguageButton.leadingAnchor.constraint(greaterThanOrEqualTo: languageFilter.trailingAnchor, constant: 8),
-      addLanguageButton.centerYAnchor.constraint(equalTo: languageFilter.centerYAnchor),
-      addLanguageButton.heightAnchor.constraint(equalToConstant: 24),
-
-      searchProgress.leadingAnchor.constraint(equalTo: addLanguageButton.trailingAnchor, constant: 8),
-      searchProgress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      searchProgress.leadingAnchor.constraint(greaterThanOrEqualTo: languageFilter.trailingAnchor, constant: 8),
       searchProgress.centerYAnchor.constraint(equalTo: languageFilter.centerYAnchor),
       searchProgress.widthAnchor.constraint(equalToConstant: 16),
+
+      addLanguageButton.leadingAnchor.constraint(equalTo: searchProgress.trailingAnchor, constant: 8),
+      addLanguageButton.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      addLanguageButton.centerYAnchor.constraint(equalTo: languageFilter.centerYAnchor),
+      addLanguageButton.heightAnchor.constraint(equalToConstant: 24),
 
       // Buttons (Bottom right)
       downloadBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: 0),
@@ -242,6 +250,7 @@ class SubChooseViewController: NSViewController {
     setupLanguageSegmentedControl()
     setupAddLanguageMenu()
     updateFilteredItems()
+    updateDownloadButtonState()
   }
 
   override func viewDidAppear() {
@@ -252,6 +261,7 @@ class SubChooseViewController: NSViewController {
 
   private func setupLanguageSegmentedControl() {
     let savedFilter = Preference.string(for: .onlineSubLanguageFilter) ?? "All"
+    languageFilter.renderedSegmentFrames.removeAll()
     languageFilter.segmentCount = availableLanguages.count + 1
     
     languageFilter.setLabel(NSLocalizedString("All", comment: ""), forSegment: 0)
@@ -302,15 +312,14 @@ class SubChooseViewController: NSViewController {
     languageAddedAction?(code)
   }
 
-  @objc private func languageFilterDoubleClick(_ recognizer: NSClickGestureRecognizer) {
-    let selected = languageFilter.selectedSegment
-    guard selected > 0, selected <= availableLanguages.count else { return }
-    let code = availableLanguages[selected - 1]
-    guard searchLanguages.contains(code), languageRemovedAction != nil else { return }
+  private func languageContextMenu(for segment: Int) -> NSMenu? {
+    guard segment > 0, segment <= availableLanguages.count else { return nil }
+    let code = availableLanguages[segment - 1]
+    guard searchLanguages.contains(code), languageRemovedAction != nil else { return nil }
 
     let menu = NSMenu()
     let removeItem = NSMenuItem(
-      title: NSLocalizedString("Remove Language", comment: "Remove a language from online subtitle search"),
+      title: NSLocalizedString("subchoose.remove_language", comment: "Remove this language from online subtitle search"),
       action: #selector(removeLanguageMenuAction(_:)),
       keyEquivalent: ""
     )
@@ -318,7 +327,7 @@ class SubChooseViewController: NSViewController {
     removeItem.representedObject = code
     removeItem.isEnabled = searchLanguages.count > 1 && !isSearching
     menu.addItem(removeItem)
-    menu.popUp(positioning: removeItem, at: recognizer.location(in: languageFilter), in: languageFilter)
+    return menu
   }
 
   @objc private func removeLanguageMenuAction(_ sender: NSMenuItem) {
@@ -356,6 +365,7 @@ class SubChooseViewController: NSViewController {
   }
 
   @objc private func sortMenuAction(_ sender: Any) {
+    Preference.set(sortMenu.indexOfSelectedItem, for: .onlineSubSortOrder)
     updateFilteredItems()
   }
 
@@ -440,7 +450,7 @@ extension SubChooseViewController: NSTableViewDelegate, NSTableViewDataSource {
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    downloadBtn.isEnabled = tableView.selectedRow != -1
+    updateDownloadButtonState()
   }
 }
 
@@ -449,6 +459,72 @@ extension SubChooseViewController: NSSearchFieldDelegate {
   func controlTextDidChange(_ obj: Notification) {
     updateFilteredItems()
     tableView.deselectAll(nil)
-    downloadBtn.isEnabled = tableView.selectedRow != -1
+    updateDownloadButtonState()
+  }
+}
+
+
+private extension SubChooseViewController {
+  func updateDownloadButtonState() {
+    let isEnabled = !isSearching && tableView.selectedRow != -1
+    downloadBtn.isEnabled = isEnabled
+
+    let titleColor = isEnabled ? NSColor.white : NSColor.disabledControlTextColor
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: downloadBtn.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .bold),
+      .foregroundColor: titleColor,
+    ]
+    downloadBtn.attributedTitle = NSAttributedString(string: downloadBtn.title, attributes: attributes)
+  }
+}
+
+
+/// A native AppKit segmented control with per-segment contextual menus.
+///
+/// Its cell only records the frames AppKit uses while drawing. Rendering remains entirely in
+/// `NSSegmentedCell`, allowing the control to automatically adopt the current macOS appearance.
+private final class LanguageFilterSegmentedControl: NSSegmentedControl {
+  var contextMenuProvider: ((Int) -> NSMenu?)?
+  fileprivate var renderedSegmentFrames: [Int: NSRect] = [:]
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    cell = LanguageFilterSegmentedCell()
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let point = convert(event.locationInWindow, from: nil)
+    guard let segment = segment(at: point) else { return nil }
+    return contextMenuProvider?(segment)
+  }
+
+  private func segment(at point: NSPoint) -> Int? {
+    let frames = renderedSegmentFrames.sorted { $0.value.midX < $1.value.midX }
+    guard !frames.isEmpty, bounds.contains(point) else { return nil }
+
+    for index in frames.indices {
+      let lowerBound = index == frames.startIndex
+        ? bounds.minX
+        : (frames[index - 1].value.midX + frames[index].value.midX) / 2
+      let upperBound = index == frames.index(before: frames.endIndex)
+        ? bounds.maxX
+        : (frames[index].value.midX + frames[index + 1].value.midX) / 2
+      if point.x >= lowerBound && point.x < upperBound {
+        return frames[index].key
+      }
+    }
+    return nil
+  }
+}
+
+
+private final class LanguageFilterSegmentedCell: NSSegmentedCell {
+  override func drawSegment(_ segment: Int, inFrame frame: NSRect, with controlView: NSView) {
+    (controlView as? LanguageFilterSegmentedControl)?.renderedSegmentFrames[segment] = frame
+    super.drawSegment(segment, inFrame: frame, with: controlView)
   }
 }

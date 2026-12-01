@@ -13,10 +13,12 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdocumentation"
 #import <libavcodec/avcodec.h>
+#import <libavcodec/codec_desc.h>
 #import <libavformat/avformat.h>
 #import <libswscale/swscale.h>
 #import <libavutil/imgutils.h>
 #import <libavutil/mastering_display_metadata.h>
+#import <libavutil/mem.h>
 #pragma clang diagnostic pop
 
 #import "IINA-Swift.h"
@@ -774,29 +776,44 @@ return -1;\
   }
 }
 
-// MARK: - Subtitle Extraction
+// MARK: - Subtitle Conversion
 
-+ (BOOL)extractSubtitleFromFile:(nonnull NSString *)file
-                    streamIndex:(int)streamIndex
-                   toOutputPath:(nonnull NSString *)outputPath
++ (BOOL)canConvertSubtitleToSRTWithCodecName:(nonnull NSString *)codecName
+{
+  const AVCodecDescriptor *descriptor = avcodec_descriptor_get_by_name(codecName.UTF8String);
+  return descriptor && descriptor->type == AVMEDIA_TYPE_SUBTITLE &&
+    (descriptor->props & AV_CODEC_PROP_TEXT_SUB) != 0;
+}
+
++ (BOOL)convertSubtitleToSRTFromFile:(nonnull NSString *)file
+                         streamIndex:(int)streamIndex
+                        toOutputPath:(nonnull NSString *)outputPath
 {
   AVFormatContext *pInputCtx = NULL;
   AVFormatContext *pOutputCtx = NULL;
+  AVCodecContext *pDecoderCtx = NULL;
+  AVCodecContext *pEncoderCtx = NULL;
+  AVPacket *pInputPacket = NULL;
+  AVPacket *pOutputPacket = NULL;
+  uint8_t *encodedBuffer = NULL;
+  BOOL wroteSubtitle = NO;
 
   @try {
     int ret = avformat_open_input(&pInputCtx, file.fileSystemRepresentation, NULL, NULL);
     if (ret < 0) {
-      LOG_ERROR(@"Failed to open input file for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+      LOG_ERROR(@"Failed to open subtitle source: %s (%d)", av_err2str(ret), ret);
       return NO;
     }
 
     ret = avformat_find_stream_info(pInputCtx, NULL);
     if (ret < 0) {
-      LOG_ERROR(@"Failed to find stream info for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+      LOG_ERROR(@"Failed to find subtitle stream info: %s (%d)", av_err2str(ret), ret);
       return NO;
     }
 
-    // Verify the stream index is valid and is a subtitle stream
+    if (streamIndex < 0) {
+      streamIndex = av_find_best_stream(pInputCtx, AVMEDIA_TYPE_SUBTITLE, -1, -1, NULL, 0);
+    }
     if (streamIndex < 0 || streamIndex >= (int)pInputCtx->nb_streams) {
       LOG_ERROR(@"Invalid stream index %d (file has %d streams)", streamIndex, pInputCtx->nb_streams);
       return NO;
@@ -808,36 +825,105 @@ return -1;\
       return NO;
     }
 
-    // Allocate the output format context
-    ret = avformat_alloc_output_context2(&pOutputCtx, NULL, NULL, outputPath.fileSystemRepresentation);
-    if (ret < 0 || !pOutputCtx) {
-      LOG_ERROR(@"Failed to create output context for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+    const AVCodecDescriptor *inputDescriptor = avcodec_descriptor_get(pInputStream->codecpar->codec_id);
+    if (!inputDescriptor || (inputDescriptor->props & AV_CODEC_PROP_TEXT_SUB) == 0) {
+      LOG_ERROR(@"Subtitle stream %d is not text-based and cannot be converted to SRT", streamIndex);
       return NO;
     }
 
-    // Create an output stream and copy codec parameters
+    const AVCodec *decoder = avcodec_find_decoder(pInputStream->codecpar->codec_id);
+    const AVCodec *encoder = avcodec_find_encoder(AV_CODEC_ID_SUBRIP);
+    if (!decoder || !encoder) {
+      LOG_ERROR(@"Failed to find subtitle decoder or SubRip encoder");
+      return NO;
+    }
+
+    pDecoderCtx = avcodec_alloc_context3(decoder);
+    pEncoderCtx = avcodec_alloc_context3(encoder);
+    if (!pDecoderCtx || !pEncoderCtx) {
+      LOG_ERROR(@"Failed to allocate subtitle codec context");
+      return NO;
+    }
+
+    ret = avcodec_parameters_to_context(pDecoderCtx, pInputStream->codecpar);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to configure subtitle decoder: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+    pDecoderCtx->pkt_timebase = pInputStream->time_base;
+    ret = avcodec_open2(pDecoderCtx, decoder, NULL);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to open subtitle decoder: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    // FFmpeg represents decoded text subtitles internally as ASS dialogue. Its SubRip encoder
+    // therefore needs an ASS header even when the source is SRT, WebVTT or mov_text. Text subtitle
+    // decoders normally generate a suitable header when they are opened, so preserve it. Keep a
+    // neutral fallback for demuxers that do not provide one; without this, avcodec_open2() fails
+    // with AVERROR_INVALIDDATA before the first subtitle can be converted.
+    if (pDecoderCtx->subtitle_header && pDecoderCtx->subtitle_header_size > 0) {
+      pEncoderCtx->subtitle_header = av_memdup(pDecoderCtx->subtitle_header,
+                                               pDecoderCtx->subtitle_header_size);
+      pEncoderCtx->subtitle_header_size = pDecoderCtx->subtitle_header_size;
+    } else {
+      static const char defaultASSHeader[] =
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 384\n"
+        "PlayResY: 288\n"
+        "\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Arial,16,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,"
+        "100,100,0,0,1,1,0,2,10,10,10,1\n"
+        "\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+      pEncoderCtx->subtitle_header_size = (int)strlen(defaultASSHeader);
+      pEncoderCtx->subtitle_header = av_memdup(defaultASSHeader,
+                                               pEncoderCtx->subtitle_header_size);
+    }
+    if (!pEncoderCtx->subtitle_header) {
+      LOG_ERROR(@"Failed to allocate the subtitle style header");
+      return NO;
+    }
+
+    pEncoderCtx->time_base = (AVRational){1, 1000};
+    ret = avcodec_open2(pEncoderCtx, encoder, NULL);
+    if (ret < 0) {
+      LOG_ERROR(@"Failed to open SubRip encoder: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
+    // Force the SubRip muxer instead of trusting the caller-provided extension.
+    ret = avformat_alloc_output_context2(&pOutputCtx, NULL, "srt", outputPath.fileSystemRepresentation);
+    if (ret < 0 || !pOutputCtx) {
+      LOG_ERROR(@"Failed to create SRT output context: %s (%d)", av_err2str(ret), ret);
+      return NO;
+    }
+
     AVStream *pOutputStream = avformat_new_stream(pOutputCtx, NULL);
     if (!pOutputStream) {
-      LOG_ERROR(@"Failed to create output stream for subtitle extraction");
+      LOG_ERROR(@"Failed to create SRT output stream");
       return NO;
     }
 
-    ret = avcodec_parameters_copy(pOutputStream->codecpar, pInputStream->codecpar);
+    ret = avcodec_parameters_from_context(pOutputStream->codecpar, pEncoderCtx);
     if (ret < 0) {
-      LOG_ERROR(@"Failed to copy codec parameters: %s (%d)", av_err2str(ret), ret);
+      LOG_ERROR(@"Failed to configure SRT output stream: %s (%d)", av_err2str(ret), ret);
       return NO;
     }
-
-    pOutputStream->time_base = pInputStream->time_base;
-
-    // Copy stream metadata (language, title, etc.)
+    pOutputStream->time_base = pEncoderCtx->time_base;
     av_dict_copy(&pOutputStream->metadata, pInputStream->metadata, 0);
 
     // Open output file
     if (!(pOutputCtx->oformat->flags & AVFMT_NOFILE)) {
       ret = avio_open(&pOutputCtx->pb, outputPath.fileSystemRepresentation, AVIO_FLAG_WRITE);
       if (ret < 0) {
-        LOG_ERROR(@"Failed to open output file for subtitle extraction: %s (%d)", av_err2str(ret), ret);
+        LOG_ERROR(@"Failed to open SRT output file: %s (%d)", av_err2str(ret), ret);
         return NO;
       }
     }
@@ -849,42 +935,83 @@ return -1;\
       return NO;
     }
 
-    // Read packets from the input and write subtitle packets to the output
-    AVPacket *packet = av_packet_alloc();
-    if (!packet) {
-      LOG_ERROR(@"Failed to allocate packet for subtitle extraction");
+    pInputPacket = av_packet_alloc();
+    pOutputPacket = av_packet_alloc();
+    encodedBuffer = av_malloc(1024 * 1024);
+    if (!pInputPacket || !pOutputPacket || !encodedBuffer) {
+      LOG_ERROR(@"Failed to allocate buffers for subtitle conversion");
       return NO;
     }
 
-    while (av_read_frame(pInputCtx, packet) >= 0) {
-      if (packet->stream_index == streamIndex) {
-        // Remap stream index to 0 (the only stream in the output)
-        packet->stream_index = 0;
-
-        // Rescale timestamps
-        av_packet_rescale_ts(packet, pInputStream->time_base, pOutputStream->time_base);
-
-        ret = av_interleaved_write_frame(pOutputCtx, packet);
+    while (av_read_frame(pInputCtx, pInputPacket) >= 0) {
+      if (pInputPacket->stream_index == streamIndex) {
+        AVSubtitle subtitle = {0};
+        int gotSubtitle = 0;
+        ret = avcodec_decode_subtitle2(pDecoderCtx, &subtitle, &gotSubtitle, pInputPacket);
         if (ret < 0) {
-          LOG_WARN(@"Failed to write subtitle packet: %s (%d)", av_err2str(ret), ret);
+          LOG_WARN(@"Failed to decode subtitle packet: %s (%d)", av_err2str(ret), ret);
+        } else if (gotSubtitle) {
+          int encodedSize = avcodec_encode_subtitle(pEncoderCtx, encodedBuffer, 1024 * 1024, &subtitle);
+          if (encodedSize < 0) {
+            LOG_WARN(@"Failed to encode subtitle as SRT: %s (%d)", av_err2str(encodedSize), encodedSize);
+          } else if (encodedSize > 0) {
+            ret = av_new_packet(pOutputPacket, encodedSize);
+            if (ret < 0) {
+              avsubtitle_free(&subtitle);
+              LOG_ERROR(@"Failed to allocate encoded subtitle packet: %s (%d)", av_err2str(ret), ret);
+              return NO;
+            }
+            memcpy(pOutputPacket->data, encodedBuffer, encodedSize);
+            int64_t startTime = subtitle.pts;
+            if (startTime == AV_NOPTS_VALUE && pInputPacket->pts != AV_NOPTS_VALUE) {
+              startTime = av_rescale_q(pInputPacket->pts, pInputStream->time_base, AV_TIME_BASE_Q);
+            }
+            if (startTime == AV_NOPTS_VALUE) {
+              startTime = 0;
+            }
+            startTime += (int64_t)subtitle.start_display_time * 1000;
+            pOutputPacket->pts = av_rescale_q(startTime, AV_TIME_BASE_Q, pOutputStream->time_base);
+            pOutputPacket->dts = pOutputPacket->pts;
+            pOutputPacket->duration = av_rescale_q(
+              subtitle.end_display_time - subtitle.start_display_time,
+              (AVRational){1, 1000},
+              pOutputStream->time_base
+            );
+            pOutputPacket->stream_index = pOutputStream->index;
+            ret = av_interleaved_write_frame(pOutputCtx, pOutputPacket);
+            av_packet_unref(pOutputPacket);
+            if (ret < 0) {
+              avsubtitle_free(&subtitle);
+              LOG_ERROR(@"Failed to write SRT subtitle packet: %s (%d)", av_err2str(ret), ret);
+              return NO;
+            }
+            wroteSubtitle = YES;
+          }
+          avsubtitle_free(&subtitle);
         }
       }
-      av_packet_unref(packet);
+      av_packet_unref(pInputPacket);
     }
 
-    av_packet_free(&packet);
-
-    // Write file trailer
     ret = av_write_trailer(pOutputCtx);
     if (ret < 0) {
       LOG_ERROR(@"Failed to write output trailer: %s (%d)", av_err2str(ret), ret);
       return NO;
     }
 
-    LOG_DEBUG(@"Successfully extracted subtitle stream %d to %@", streamIndex, outputPath);
-    return YES;
+    if (!wroteSubtitle) {
+      LOG_ERROR(@"Subtitle stream %d did not contain any text cues", streamIndex);
+      return NO;
+    }
+    LOG_DEBUG(@"Successfully converted subtitle stream %d to SRT at %@", streamIndex, outputPath);
+    return wroteSubtitle;
   }
   @finally {
+    av_freep(&encodedBuffer);
+    av_packet_free(&pOutputPacket);
+    av_packet_free(&pInputPacket);
+    avcodec_free_context(&pEncoderCtx);
+    avcodec_free_context(&pDecoderCtx);
     if (pOutputCtx) {
       if (pOutputCtx->pb && !(pOutputCtx->oformat->flags & AVFMT_NOFILE)) {
         avio_closep(&pOutputCtx->pb);

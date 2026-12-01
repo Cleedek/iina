@@ -9,6 +9,7 @@
 
 class UIHelper {
   static let shared = UIHelper()
+  static let neutralSelectionColor = NSColor(white: 0.96, alpha: 1)
 
   func button(_ key: String, target: NSObject? = nil, action: Selector? = nil) -> NSButton {
     let btn = NSButton(title: localized(key), target: nil, action: nil)
@@ -176,5 +177,19 @@ class UIHelper {
     override func frame(forAlignmentRect alignmentRect: NSRect) -> NSRect {
       return alignmentRect
     }
+  }
+}
+
+/// The app's neutral segmented-control treatment. This is deliberately separate from `NSSwitch`,
+/// whose active state continues to use the system accent color.
+class NeutralSegmentedControl: NSSegmentedControl {
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    selectedSegmentBezelColor = UIHelper.neutralSelectionColor
+  }
+
+  required init?(coder: NSCoder) {
+    super.init(coder: coder)
+    selectedSegmentBezelColor = UIHelper.neutralSelectionColor
   }
 }

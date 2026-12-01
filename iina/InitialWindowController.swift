@@ -103,6 +103,8 @@ class InitialWindowController: NSWindowController {
     super.windowDidLoad()
     loaded = true
 
+    // Keep the welcome window in sync with the icon of the current build.
+    appIcon.image = NSApp.applicationIconImage
     appIcon.unregisterDraggedTypes()
 
     window?.titlebarAppearsTransparent = true

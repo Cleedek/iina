@@ -1907,6 +1907,7 @@ class PlayerCore: NSObject {
 
   /** Scale is a double value in [-100, -1] + [1, 100] */
   func setSubScale(_ scale: Double) {
+    Preference.set(Float(abs(scale)), for: .subScale)
     if scale > 0 {
       mpv.setDouble(MPVOption.Subtitles.subScale, scale, level: .verbose)
     } else {
@@ -1916,30 +1917,37 @@ class PlayerCore: NSObject {
 
   func setSubPos(_ pos: Int, forPrimary: Bool = true) {
     let option = forPrimary ? MPVOption.Subtitles.subPos : MPVOption.Subtitles.secondarySubPos
+    Preference.set(Float(pos), for: forPrimary ? .subPos : .secondarySubPos)
     mpv.setInt(option, pos, level: .verbose)
   }
 
   func setSubTextColor(_ colorString: String) {
+    Preference.set(colorString, for: .subTextColorString)
     mpv.setString("options/" + MPVOption.Subtitles.subColor, colorString)
   }
 
   func setSubTextSize(_ size: Double) {
+    Preference.set(Float(size), for: .subTextSize)
     mpv.setDouble("options/" + MPVOption.Subtitles.subFontSize, size)
   }
 
   func setSubTextBold(_ bold: Bool) {
+    Preference.set(bold, for: .subBold)
     mpv.setFlag("options/" + MPVOption.Subtitles.subBold, bold)
   }
 
   func setSubTextBorderColor(_ colorString: String) {
+    Preference.set(colorString, for: .subBorderColorString)
     mpv.setString("options/" + MPVOption.Subtitles.subBorderColor, colorString)
   }
 
   func setSubTextBorderSize(_ size: Double) {
+    Preference.set(Float(size), for: .subBorderSize)
     mpv.setDouble("options/" + MPVOption.Subtitles.subBorderSize, size)
   }
 
   func setSubTextBgColor(_ colorString: String) {
+    Preference.set(colorString, for: .subBgColorString)
     mpv.setString("options/" + MPVOption.Subtitles.subBackColor, colorString)
   }
 
@@ -1949,6 +1957,7 @@ class PlayerCore: NSObject {
   }
 
   func setSubFont(_ font: String) {
+    Preference.set(font, for: .subTextFont)
     mpv.setString(MPVOption.Subtitles.subFont, font)
   }
 
@@ -2028,6 +2037,9 @@ class PlayerCore: NSObject {
   func fileStarted(path: String) {
     guard info.state.active else { return }
     log("File started")
+    if mainWindow.loaded {
+      mainWindow.skipIntroController.reset()
+    }
     MemoryUsage.shared.logUsage("after file started")
     info.justStartedFile = true
     info.disableOSDForFileLoading = true
@@ -2154,6 +2166,9 @@ class PlayerCore: NSObject {
     trackListChanged()
     getPlaylist()
     getChapters()
+    if mainWindow.loaded {
+      mainWindow.skipIntroController.resolveCurrentMedia()
+    }
     syncAbLoop()
     refreshSyncUITimer()
     touchBarSupport.setupTouchBarUI()
@@ -2188,6 +2203,9 @@ class PlayerCore: NSObject {
   }
 
   func fileEnded(_ dueToStopCommand: Bool) {
+    if mainWindow.loaded {
+      mainWindow.skipIntroController.reset()
+    }
     // if receive end-file when loading file, might be error
     // wait for idle
     if info.state == .loading || info.state == .starting {

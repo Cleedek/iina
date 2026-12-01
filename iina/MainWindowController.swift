@@ -93,6 +93,7 @@ class MainWindowController: PlayerWindowController {
   var timePreviewView: TimePreviewView!
   var titlebarOnTopButton: NSButton!
   var thumbnailPeekView: ThumbnailPeekView!
+  lazy var skipIntroController = SkipIntroController(player: player)
 
   // MARK: - Status
 
@@ -276,6 +277,7 @@ class MainWindowController: PlayerWindowController {
 
   // Cached user default values
   private lazy var oscPosition: Preference.OSCPosition = Preference.enum(for: .oscPosition)
+  var currentOSCPosition: Preference.OSCPosition { oscPosition }
   private lazy var arrowBtnFunction: Preference.ArrowButtonAction = Preference.enum(for: .arrowButtonAction)
   private lazy var pinchAction: Preference.PinchAction = Preference.enum(for: .pinchAction)
   lazy var displayTimeAndBatteryInFullScreen: Bool = Preference.bool(for: .displayTimeAndBatteryInFullScreen)
@@ -367,6 +369,7 @@ class MainWindowController: PlayerWindowController {
       [timePreviewView, osdView, additionalInfoView, bufferIndicatorView].forEach {
         $0?.setStyle(Preference.liquidGlass(.osd) ? .liquidGlass : .visualEffect)
       }
+      skipIntroController.appearanceChanged()
     default:
       return
     }
@@ -408,8 +411,8 @@ class MainWindowController: PlayerWindowController {
   @IBOutlet var fragControlViewLeftView: NSView!
   @IBOutlet var fragControlViewRightView: NSView!
 
-  @IBOutlet weak var leftArrowLabel: NSTextField!
-  @IBOutlet weak var rightArrowLabel: NSTextField!
+  @IBOutlet weak var leftArrowLabel: OSCPlaybackSpeedLabel!
+  @IBOutlet weak var rightArrowLabel: OSCPlaybackSpeedLabel!
 
   @IBOutlet weak var pipOverlayView: NSVisualEffectView!
 
@@ -494,6 +497,7 @@ class MainWindowController: PlayerWindowController {
     cv.addSubview(oscFloatingView)
     osdView = OSDView(mainWindow: self)
     cv.addSubview(osdView)
+    skipIntroController.install(in: cv)
     additionalInfoView = AdditionalInfoView(mainWindow: self)
     cv.addSubview(additionalInfoView)
     bufferIndicatorView = BufferIndicatorView(mainWindow: self)
@@ -501,6 +505,10 @@ class MainWindowController: PlayerWindowController {
     titleBarView = Titlebar(mainWindow: self)
     cv.addSubview(titleBarView)
     sidebars.installSubviews(in: cv)
+    oscFloatingView.constrainBetweenSidebars(
+      leading: sidebars.leadingSidebar.view,
+      trailing: sidebars.trailingSidebar.view
+    )
 
     // thumbnail peek view
     thumbnailPeekView = ThumbnailPeekView()
@@ -553,6 +561,10 @@ class MainWindowController: PlayerWindowController {
     setupOSCToolbarButtons(buttons)
 
     updateArrowButtons()
+    [leftArrowLabel, rightArrowLabel].forEach {
+      $0?.target = self
+      $0?.action = #selector(resetPlaybackSpeed(_:))
+    }
 
     // video view
     addVideoViewToWindow()
@@ -785,7 +797,7 @@ class MainWindowController: PlayerWindowController {
   private func setupOSCToolbarButtons(_ buttons: [Preference.ToolBarButton]) {
     fragToolbarView.views.forEach { fragToolbarView.removeView($0) }
     for buttonType in buttons {
-      let button = NSButton()
+      let button = OSCButton()
       OSCToolbarButton.setStyle(of: button, buttonType: buttonType, reducedWidth: buttons.count > 4)
       button.action = #selector(self.toolBarButtonAction(_:))
       fragToolbarView.addView(button, in: .trailing)
@@ -916,6 +928,7 @@ class MainWindowController: PlayerWindowController {
       fragControlViewMiddleButtons1Constraint.constant = 16
       fragControlViewMiddleButtons2Constraint.constant = 16
     }
+    sidebars.updateOSCAvoidance()
   }
 
   // MARK: - Mouse / Trackpad events
@@ -1127,6 +1140,7 @@ class MainWindowController: PlayerWindowController {
       // main window
       isMouseInWindow = true
       showUI()
+      skipIntroController.pointerDidMove()
       updateTimer()
     } else if obj == 1 {
       // slider
@@ -1152,6 +1166,7 @@ class MainWindowController: PlayerWindowController {
       isMouseInWindow = false
       if oscFloatingView.isDragging { return }
       destroyTimer()
+      skipIntroController.pointerDidRest()
       hideUI()
       // reset after moved out of window
       isMomentumScrollingAllowed = false
@@ -1167,12 +1182,14 @@ class MainWindowController: PlayerWindowController {
   override func mouseMoved(with event: NSEvent) {
     guard !isInInteractiveMode else { return }
 
+    sidebars.handleMouseMoved(event)
     refreshSeekTimeAndThumbnail(from: event)
     if isMouseInWindow {
       showUI()
+      skipIntroController.pointerDidMove()
     }
-    // check whether mouse is in osc
-    if event.inAnyOf([currentControlBar, titleBarView]) {
+    // check whether mouse is in osc (or resting on the Skip Intro button)
+    if event.inAnyOf([currentControlBar, titleBarView, skipIntroController.visibleOverlay]) {
       destroyTimer()
     } else {
       updateTimer()
@@ -1932,6 +1949,7 @@ class MainWindowController: PlayerWindowController {
   @objc func hideUIAndCursor() {
     // don't hide UI when dragging control bar
     if oscFloatingView.isDragging { return }
+    skipIntroController.pointerDidRest()
     hideUI()
     NSCursor.setHiddenUntilMouseMoves(true)
   }
@@ -2932,15 +2950,22 @@ class MainWindowController: PlayerWindowController {
     } else if speed < 1 {
       leftArrowLabel.isHidden = false
       rightArrowLabel.isHidden = true
-      leftArrowLabel.stringValue = String(format: "%.2fx", speed)
+      leftArrowLabel.speedValue = String(format: "%.2fx", speed)
     } else if speed > 1 {
       leftArrowLabel.isHidden = true
       rightArrowLabel.isHidden = false
       let fmt = NumberFormatter()
       fmt.numberStyle = .decimal
       fmt.maximumSignificantDigits = 3
-      rightArrowLabel.stringValue = fmt.string(for: speed)! + "x"
+      rightArrowLabel.speedValue = fmt.string(for: speed)! + "x"
     }
+  }
+
+  @objc private func resetPlaybackSpeed(_ sender: OSCPlaybackSpeedLabel) {
+    speedValueIndex = AppData.availableSpeedValues.count / 2
+    isFastforwarding = false
+    player.setSpeed(1)
+    updateSpeedLabel(speed: 1)
   }
 
   @objc func ontopButtonAction(_ sender: NSButton) {
