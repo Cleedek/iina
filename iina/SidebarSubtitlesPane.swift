@@ -16,10 +16,13 @@ class SidebarSubtitlesPane: SidebarScrollView {
   init(player: PlayerCore) {
     self.player = player
     super.init(frame: .zero)
+    verticalScroller?.controlSize = .mini
 
     drawsBackground = false
 
-    let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
+    // Cleedek: the subtitle track lists have a fixed number of visible rows (set with the steppers in
+    // their headers) instead of upstream's draggable split view.
+    let split = ui.vStack(spacing: .sidebarStackViewSpacing)
 
     let primaryTrackSelector = TrackSelector(
       .sub,
@@ -30,22 +33,25 @@ class SidebarSubtitlesPane: SidebarScrollView {
       preferenceKey: .primarySubTrackRowCount,
       trackSelector: primaryTrackSelector
     )
-
-    stack.addArrangedSubview(ui.vStack(
+    let primaryHeader = ui.hStack(
+      spacing: 8,
+      ui.image("1.square.fill", size: 16, config: .sidebarIconConfig),
+      ui.label("sidebar.primary", font: .boldSystemFont(ofSize: 12)),
+      ui.flexibleSpace(),
+      primaryRowCount,
+      VisibilitySwitch(player: player, isPrimary: true),
+    )
+    primaryHeader.setHuggingPriority(.defaultHigh, for: .vertical)
+    let primaryPane = ui.vStack(
       spacing: .sidebarItemSpacing,
       wantsToGrow: true,
-      ui.hStack(
-        spacing: 8,
-        ui.image("1.square.fill", size: 16),
-        ui.label("sidebar.primary", font: .boldSystemFont(ofSize: 12)),
-        ui.flexibleSpace(),
-        primaryRowCount,
-        VisibilitySwitch(player: player, isPrimary: true),
-      ),
+      primaryHeader,
       Container(primaryTrackSelector) {
         $0.padding(.all)
       }
-    ))
+    )
+    primaryPane.setHuggingPriority(.required, for: .vertical)
+    split.addArrangedSubview(primaryPane)
 
     let secondaryTrackSelector = TrackSelector(
       .secondSub,
@@ -56,28 +62,35 @@ class SidebarSubtitlesPane: SidebarScrollView {
       preferenceKey: .secondarySubTrackRowCount,
       trackSelector: secondaryTrackSelector
     )
-
-    stack.addArrangedSubview(ui.vStack(
+    let secondaryHeader = ui.hStack(
+      spacing: 8,
+      ui.image("2.square.fill", size: 16, config: .sidebarIconConfig),
+      ui.label("sidebar.secondary", font: .boldSystemFont(ofSize: 12)),
+      ui.flexibleSpace(),
+      secondaryRowCount,
+      VisibilitySwitch(player: player, isPrimary: false),
+    )
+    secondaryHeader.setHuggingPriority(.defaultHigh, for: .vertical)
+    let secondaryPane = ui.vStack(
       spacing: .sidebarItemSpacing,
       wantsToGrow: true,
-      ui.hStack(
-        spacing: 8,
-        ui.image("2.square.fill", size: 16),
-        ui.label("sidebar.secondary", font: .boldSystemFont(ofSize: 12)),
-        ui.flexibleSpace(),
-        secondaryRowCount,
-        VisibilitySwitch(player: player, isPrimary: false),
-      ),
+      secondaryHeader,
       Container(secondaryTrackSelector) {
         $0.padding(.all)
       }
-    ))
+    )
+    secondaryPane.setHuggingPriority(.required, for: .vertical)
+    split.addArrangedSubview(secondaryPane)
+
+    let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
+    stack.setHuggingPriority(.required, for: .vertical)
+    split.addArrangedSubview(stack)
 
     stack.addArrangedSubview(Container(LoadSubtitleView(player: player)) {
       $0.padding(.all(.sidebarContainerPadding))
     })
 
-    stack.addArrangedSubview(Container(SubPositionDelayView(player: player)) {
+    stack.addArrangedSubview(Container(SubPositionScaleDelayView(player: player)) {
       $0.padding(.all(.sidebarContainerPadding))
     })
 
@@ -106,8 +119,9 @@ class SidebarSubtitlesPane: SidebarScrollView {
       }
     stack.addArrangedSubview(assWarning)
 
-    documentView!.addSubview(stack)
-    stack.padding(.horizontal(.sidebarMargin), .top(4), .bottom(.sidebarMargin))
+    documentView!.addSubview(split)
+    split.padding(.horizontal(.sidebarMargin), from: self)
+    split.padding(.top(4), .bottom(.sidebarMargin))
 
     let block = { (_: Notification) in
       let tracks = ([.sub, .secondSub] as [MPVTrack.TrackType]).compactMap {
@@ -252,7 +266,7 @@ fileprivate class LoadSubtitleView: NSView {
     loadSubSegment.trackingMode = .momentary
     loadSubSegment.target = self
     loadSubSegment.action = #selector(loadExternalSubAction)
-    loadSubSegment.setImage(.triangleDown, forSegment: 1)
+    loadSubSegment.setImage(.sf("chevron.down"), forSegment: 1)
 
     let searchOnlineButton = ui.button(
       "sidebar.search_online", target: self, action: #selector(searchOnlineAction)
@@ -294,7 +308,8 @@ fileprivate class SubDelayView: SidebarSliderView {
   var isPrimary: Bool = true
 
   override var titleImage: NSImage? {
-    .sf("clock.arrow.trianglehead.counterclockwise.rotate.90", "clock.arrow.circlepath")
+    .sf("clock.arrow.trianglehead.counterclockwise.rotate.90", "clock.arrow.circlepath",
+        withConfiguration: .sidebarIconConfig)
   }
   override var titleKey: String { "sidebar.delay" }
   override var tickMarkLabels: [String] {
@@ -367,13 +382,14 @@ fileprivate class SubDelayView: SidebarSliderView {
 }
 
 
-fileprivate class SubPositionDelayView: NSView {
+fileprivate class SubPositionScaleDelayView: NSView {
   private unowned let player: PlayerCore
   var isPrimary: Bool = true
 
   private var primarySwitch: NSSegmentedControl!
   private var positionSlider: NSSlider!
   private var delayView: SubDelayView!
+  private var scaleSlider: NSSlider!
 
   init(player: PlayerCore) {
     self.player = player
@@ -387,9 +403,10 @@ fileprivate class SubPositionDelayView: NSView {
     primarySwitch.setLabel(NSLocalizedString("sidebar.primary", comment: ""), forSegment: 0)
     primarySwitch.setLabel(NSLocalizedString("sidebar.secondary", comment: ""), forSegment: 1)
     primarySwitch.selectedSegment = 0
-    primarySwitch.target = self
-    primarySwitch.action = #selector(switchAction(_:))
     primarySwitch.setContentHuggingPriority(.init(100), for: .horizontal)
+    primarySwitch.segmentDistribution = .fillEqually
+    primarySwitch.target = self
+    primarySwitch.action = #selector(switchAction)
 
     self.positionSlider = NSSlider()
     positionSlider.minValue = 0
@@ -401,86 +418,6 @@ fileprivate class SubPositionDelayView: NSView {
     if #available(macOS 26.0, *) {
       positionSlider.tintProminence = .none
     }
-
-    self.delayView = SubDelayView(player: player)
-
-    let swapButton = NSButton(
-      image: NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)!,
-      target: self, action: #selector(swapAction)
-    )
-    swapButton.bezelStyle = .smallSquare
-    swapButton.isBordered = false
-    swapButton.toolTip = Constants.String.swapSubPositions
-
-    let stack = ui.vStack(
-      spacing: .sidebarItemSpacing,
-      wantsToGrow: true,
-      primarySwitch,
-      ui.space(),
-      delayView,
-      ui.hStack(
-        spacing: 8,
-        ui.image("arrow.up.and.down", size: 16),
-        ui.label("sidebar.position", font: .boldSystemFont(ofSize: 12)),
-        ui.flexibleSpace(),
-        swapButton,
-      ),
-      positionSlider,
-    )
-    addSubview(stack)
-    stack.padding(.all)
-
-    update()
-    player.observe(.iinaSubPositionChanged) { [unowned self] _ in
-      updatePosition()
-    }
-  }
-
-  private func update() {
-    delayView.isPrimary = isPrimary
-    updatePosition()
-    delayView.update()
-  }
-
-  private func updatePosition() {
-    let posOption = isPrimary ? MPVOption.Subtitles.subPos : MPVOption.Subtitles.secondarySubPos
-    positionSlider.intValue = Int32(player.mpv.getInt(posOption))
-  }
-
-  @objc private func switchAction(_ sender: AnyObject) {
-    isPrimary = primarySwitch.selectedSegment == 0
-    update()
-  }
-
-  @objc private func swapAction(_ sender: AnyObject) {
-    player.swapSubPositions()
-  }
-
-  @objc private func positionAction(_ sender: AnyObject) {
-    player.setSubPos(Int(positionSlider.intValue), forPrimary: isPrimary)
-  }
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-}
-
-
-fileprivate class SubStyleView: NSView {
-  private unowned let player: PlayerCore
-
-  private var scaleSlider: NSSlider!
-  private var fontChooser: NSButton!
-  private var fontSizePicker: NSPopUpButton!
-  private var borderSizePicker: NSPopUpButton!
-  private var textColorWell: NSColorWell!
-  private var backgroundColorWell: NSColorWell!
-  private var borderColorWell: NSColorWell!
-
-  init(player: PlayerCore) {
-    self.player = player
-    super.init(frame: .zero)
-
-    translatesAutoresizingMaskIntoConstraints = false
 
     self.scaleSlider = NSSlider()
     scaleSlider.minValue = -5
@@ -499,7 +436,130 @@ fileprivate class SubStyleView: NSView {
     scaleResetButton.bezelStyle = .smallSquare
     scaleResetButton.isBordered = false
 
+    self.delayView = SubDelayView(player: player)
+
+    // Cleedek: swap where the primary and secondary subtitles are drawn.
+    let swapButton = NSButton(
+      image: NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)!,
+      target: self, action: #selector(swapAction)
+    )
+    swapButton.bezelStyle = .smallSquare
+    swapButton.isBordered = false
+    swapButton.toolTip = Constants.String.swapSubPositions
+
+    let stack = ui.vStack(
+      spacing: .sidebarItemSpacing,
+      wantsToGrow: true,
+      primarySwitch,
+      ui.space(),
+      delayView,
+      ui.hStack(
+        spacing: 8,
+        ui.image("arrow.up.and.down", size: 16, config: .sidebarIconConfig),
+        ui.label("sidebar.position", font: .boldSystemFont(ofSize: 12)),
+        ui.flexibleSpace(),
+        swapButton,
+      ),
+      positionSlider,
+      ui.hStack(
+        spacing: 8,
+        ui.image("plus.magnifyingglass", size: 16, config: .sidebarIconConfig),
+        ui.label("sidebar.scale", font: .boldSystemFont(ofSize: 12)),
+        ui.flexibleSpace(),
+      ),
+      ui.hStack(
+        spacing: 8,
+        scaleSlider,
+        scaleResetButton,
+      ),
+    )
+    addSubview(stack)
+    stack.padding(.all)
+
+    update()
+    player.observe(.iinaSubPositionChanged) { [unowned self] _ in
+      updatePosition()
+    }
+    player.observe(.iinaSubScaleChanged) { [unowned self] _ in
+      updateScale()
+    }
+  }
+
+  private func update() {
+    updatePosition()
+    updateScale()
+    delayView.update()
+  }
+
+  private func updatePosition() {
+    let posOption = isPrimary ? MPVOption.Subtitles.subPos : MPVOption.Subtitles.secondarySubPos
+    positionSlider.intValue = Int32(player.mpv.getInt(posOption))
+  }
+
+  private func updateScale() {
+    let scaleOption = isPrimary ? MPVOption.Subtitles.subScale : MPVOption.Subtitles.secondarySubScale
+    let currSubScale = player.mpv.getDouble(scaleOption).clamped(to: 0.1...10)
+    let displaySubScale = Utility.toDisplaySubScale(fromRealSubScale: currSubScale)
+    scaleSlider.doubleValue = displaySubScale + (displaySubScale > 0 ? -1 : 1)
+  }
+
+  @objc private func switchAction(_ sender: AnyObject) {
+    isPrimary = primarySwitch.selectedSegment == 0
+    delayView.isPrimary = isPrimary
+    update()
+  }
+
+  @objc private func swapAction(_ sender: AnyObject) {
+    player.swapSubPositions()
+  }
+
+  @objc private func positionAction(_ sender: AnyObject) {
+    player.setSubPos(Int(positionSlider.intValue), forPrimary: isPrimary)
+  }
+
+  @objc private func scaleAction(_ sender: AnyObject) {
+    let value = scaleSlider.doubleValue
+    let mappedValue: Double, realValue: Double
+    // map [-10, -1], [1, 10] to [-9, 9], bounds may change in future
+    if value > 0 {
+      mappedValue = round((value + 1) * 20) / 20
+      realValue = mappedValue
+    } else {
+      mappedValue = round((value - 1) * 20) / 20
+      realValue = 1 / mappedValue
+    }
+    player.setSubScale(realValue, forPrimary: isPrimary)
+  }
+
+  @objc private func scaleResetButtonAction(_ sender: AnyObject) {
+    player.setSubScale(1, forPrimary: isPrimary)
+    scaleSlider.doubleValue = 0
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+}
+
+
+fileprivate class SubStyleView: NSView {
+  private unowned let player: PlayerCore
+
+  private var fontChooser: NSButton!
+  private var fontSizePicker: NSPopUpButton!
+  private var borderSizePicker: NSPopUpButton!
+  private var textColorWell: NSColorWell!
+  private var backgroundColorWell: NSColorWell!
+  private var borderColorWell: NSColorWell!
+
+  init(player: PlayerCore) {
+    self.player = player
+    super.init(frame: .zero)
+
+    translatesAutoresizingMaskIntoConstraints = false
+
     self.fontChooser = NSButton()
+    fontChooser.bezelStyle = .push
     fontChooser.widthAnchor.constraint(lessThanOrEqualToConstant: 200).isActive = true
     fontChooser.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     fontChooser.target = self
@@ -521,59 +581,53 @@ fileprivate class SubStyleView: NSView {
     borderSizePicker.target = self
     borderSizePicker.action = #selector(chooseSubBorderSizeAction)
 
-    let scaleStack = ui.hStack(
+    let fontStackLabel = ui.label("sidebar.font", font: .boldSystemFont(ofSize: 12))
+    fontStackLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let fontStack = ui.hStack(
       spacing: 8,
-      ui.image("plus.magnifyingglass", size: 16),
-      ui.label("sidebar.scale", font: .boldSystemFont(ofSize: 12)),
-      scaleSlider,
-      scaleResetButton,
+      ui.image("textformat", size: 16, config: .sidebarIconConfig),
+      fontStackLabel,
+      ui.flexibleSpace(),
+      fontChooser,
+      fontSizePicker,
     )
-    scaleStack.size(height: 30)
 
     let stack = ui.vStack(
       spacing: .sidebarItemSpacing,
-      scaleStack,
+      fontStack,
       ui.hStack(
         spacing: 8,
-        ui.image("textformat", size: 16),
-        ui.label("sidebar.font", font: .boldSystemFont(ofSize: 12)),
-        ui.flexibleSpace(),
-        fontChooser,
-        fontSizePicker,
-      ),
-      ui.hStack(
-        spacing: 8,
-        ui.image("paintpalette.fill", size: 16),
+        ui.image("paintpalette.fill", size: 16, config: .sidebarIconConfig),
         ui.label("sidebar.color", font: .boldSystemFont(ofSize: 12)),
         ui.flexibleSpace(),
         createColorWell(\.textColorWell, tag: 1),
       ),
       ui.hStack(
         spacing: 8,
-        ui.image("inset.filled.rectangle", "rectangle.inset.filled", "rectangle.inset.fill", size: 16),
-        ui.label("sidebar.background", font: .boldSystemFont(ofSize: 12)),
-        ui.flexibleSpace(),
-        createColorWell(\.backgroundColorWell, tag: 2),
-        createClearColorButton(tag: 2),
-      ),
-      ui.hStack(
-        spacing: 8,
-        ui.image("paintpalette.fill", size: 16),
+        ui.image("inset.filled.circle.dashed", "circle.dashed.inset.filled", "circle.dashed.inset.fill", size: 16, config: .sidebarIconConfig),
         ui.label("sidebar.border", font: .boldSystemFont(ofSize: 12)),
         ui.flexibleSpace(),
         borderSizePicker,
         createColorWell(\.borderColorWell, tag: 3),
         createClearColorButton(tag: 3),
+      ),
+      ui.hStack(
+        spacing: 8,
+        ui.image("shadow", size: 16, config: .sidebarIconConfig),
+        ui.label("sidebar.shadow", font: .boldSystemFont(ofSize: 12)),
+        ui.flexibleSpace(),
+        createColorWell(\.backgroundColorWell, tag: 2),
+        createClearColorButton(tag: 2),
       )
     )
 
     addSubview(stack)
     stack.padding(.all)
 
-    updateScale()
+    update()
     updateTextStyle()
-    player.observe(.iinaSubScaleChanged) { [unowned self] _ in
-      updateScale()
+    player.observe(.iinaSubFontChanged) { [unowned self] _ in
+      update()
     }
   }
 
@@ -588,7 +642,7 @@ fileprivate class SubStyleView: NSView {
     if #available(macOS 13.0, *) {
       colorWell.colorWellStyle = .expanded
     } else {
-      colorWell.size(width: 30)
+      colorWell.size(width: 24)
     }
     colorWell.size(height: 24)
     colorWell.target = self
@@ -610,21 +664,32 @@ fileprivate class SubStyleView: NSView {
     return button
   }
 
-  private func updateScale() {
+  /// Cleedek: make the background (shadow) or border color fully transparent.
+  @objc private func clearColorAction(_ sender: NSButton) {
+    let color = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
+    switch sender.tag {
+    case 2:
+      backgroundColorWell.color = .clear
+      player.setSubTextBgColor(color)
+    case 3:
+      borderColorWell.color = .clear
+      player.setSubTextBorderColor(color)
+    default:
+      break
+    }
+  }
+
+  private func update() {
     let subFont = player.mpv.getString(MPVOption.Subtitles.subFont) ??
       NSLocalizedString("sidebar.font", comment: "");
     fontChooser.title = subFont
-
-    let currSubScale = player.mpv.getDouble(MPVOption.Subtitles.subScale).clamped(to: 0.1...10)
-    let displaySubScale = Utility.toDisplaySubScale(fromRealSubScale: currSubScale)
-    scaleSlider.doubleValue = displaySubScale + (displaySubScale > 0 ? -1 : 1)
   }
 
   private func updateTextStyle() {
     let fontSize = player.mpv.getInt(MPVOption.Subtitles.subFontSize)
     fontSizePicker.selectItem(withTitle: fontSize.description)
 
-    let borderWidth = player.mpv.getDouble(MPVOption.Subtitles.subBorderSize)
+    let borderWidth = player.mpv.getDouble(MPVOption.Subtitles.subOutlineSize)
     borderSizePicker.selectItem(at: -1)
     borderSizePicker.itemArray.forEach { item in
       if borderWidth == Double(item.title) {
@@ -634,32 +699,13 @@ fileprivate class SubStyleView: NSView {
 
     for (op, colorWell) in [
       (MPVOption.Subtitles.subColor, textColorWell),
-      (MPVOption.Subtitles.subBorderColor, borderColorWell),
+      (MPVOption.Subtitles.subOutlineColor, borderColorWell),
       (MPVOption.Subtitles.subBackColor, backgroundColorWell),
     ] {
       if let colorString = player.mpv.getString(op), let color = NSColor(mpvColorString: colorString) {
         colorWell?.color = color
       }
     }
-  }
-
-  @objc private func scaleResetButtonAction(_ sender: AnyObject) {
-    player.setSubScale(1)
-    scaleSlider.doubleValue = 0
-  }
-
-  @objc private func scaleAction(_ sender: AnyObject) {
-    let value = scaleSlider.doubleValue
-    let mappedValue: Double, realValue: Double
-    // map [-10, -1], [1, 10] to [-9, 9], bounds may change in future
-    if value > 0 {
-      mappedValue = round((value + 1) * 20) / 20
-      realValue = mappedValue
-    } else {
-      mappedValue = round((value - 1) * 20) / 20
-      realValue = 1 / mappedValue
-    }
-    player.setSubScale(realValue)
   }
 
   @objc func chooseSubFontAction(_ sender: AnyObject) {
@@ -683,20 +729,6 @@ fileprivate class SubStyleView: NSView {
     case 2: player.setSubTextBgColor(color)
     case 3: player.setSubTextBorderColor(color)
     default: break
-    }
-  }
-
-  @objc private func clearColorAction(_ sender: NSButton) {
-    let color = NSColor.clear.usingColorSpace(.deviceRGB)!.mpvColorString
-    switch sender.tag {
-    case 2:
-      backgroundColorWell.color = .clear
-      player.setSubTextBgColor(color)
-    case 3:
-      borderColorWell.color = .clear
-      player.setSubTextBorderColor(color)
-    default:
-      break
     }
   }
 

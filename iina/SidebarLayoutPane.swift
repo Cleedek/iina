@@ -31,14 +31,15 @@ class SidebarLayoutPane: SidebarScrollView {
   init(player: PlayerCore) {
     self.player = player
     super.init(frame: .zero)
+    verticalScroller?.controlSize = .mini
 
     let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
 
     themeSettingStack = ui.vStack(
       spacing: .sidebarItemSpacing,
       ui.hStack(
-        ui.image("circle.lefthalf.filled", "circle.lefthalf.fill", size: 20),
-        ui.label("Theme"),
+        ui.image("circle.lefthalf.filled", "circle.lefthalf.fill", size: 20, config: .sidebarIconConfig),
+        ui.label("settings.themeMaterial.desc"),
         ui.flexibleSpace(),
         ThemeSwitch(.themeMaterial),
       )
@@ -48,30 +49,30 @@ class SidebarLayoutPane: SidebarScrollView {
       themeSettingStack.addArrangedSubview(ui.vStack(
         spacing: .sidebarItemSpacing,
         ui.hStack(
-          ui.image("liquid.glass", size: 20),
-          ui.label("Liquid Glass"),
+          ui.image("capsule.on.rectangle.liquid.glass", "liquid.glass", size: 20, config: .sidebarIconConfig),
+          ui.label("sidebar.liquid_glass"),
           ui.flexibleSpace(),
         ),
         ui.vStack(
           spacing: .liquidGlassSettingsSpacing,
           ui.hStack(
             ui.space(),
-            ui.image("osd", size: 16),
-            ui.label("On Screen Display", isSmall: true),
+            ui.image("osd", size: 16, config: .sidebarIconConfig),
+            ui.label("settings.$OnScreenDisplay", isSmall: true),
             ui.flexibleSpace(),
             ui.toggleButton(bindTo: .useLiquidGlassOSD, size: .mini)
           ),
           ui.hStack(
             ui.space(),
-            ui.image("osc.floating", size: 16),
-            ui.label("On Screen Controller", isSmall: true),
+            ui.image("osc.floating", size: 16, config: .sidebarIconConfig),
+            ui.label("settings.$OnScreenController", isSmall: true),
             ui.flexibleSpace(),
             ui.toggleButton(bindTo: .useLiquidGlassOSC, size: .mini)
           ),
           ui.hStack(
             ui.space(),
-            ui.image("sidebar.squares.trailing", size: 16),
-            ui.label("Sidebar", isSmall: true),
+            ui.image("sidebar.squares.trailing", size: 16, config: .sidebarIconConfig),
+            ui.label("sidebar.sidebar", isSmall: true),
             ui.flexibleSpace(),
             ui.toggleButton(bindTo: .useLiquidGlassSidebar, size: .mini)
           ),
@@ -84,8 +85,8 @@ class SidebarLayoutPane: SidebarScrollView {
     })
 
     stack.addArrangedSubview(Container(ui.hStack(
-      ui.image("rectangle.grid.3x2.fill", size: 20),
-      ui.label("Compact Interface"),
+      ui.image("rectangle.grid.3x2.fill", size: 20, config: .sidebarIconConfig),
+      ui.label("sidebar.compact_interface"),
       ui.flexibleSpace(),
       ui.toggleButton(bindTo: .compactUI, size: .small)
     )) {
@@ -95,29 +96,30 @@ class SidebarLayoutPane: SidebarScrollView {
     videoSettingsStack = ui.vStack(spacing: .sidebarItemSpacing)
 
     videoSettingsStack.addArrangedSubview(ui.hStack(
-      ui.image("custom.arrow.up.left.and.down.right.and.arrow.up.right.and.down.left.rectangle", size: 20),
-      ui.label("Edge-to-Edge Video"),
+      ui.image("custom.arrow.up.left.and.down.right.and.arrow.up.right.and.down.left.rectangle",
+               size: 20, config: .sidebarIconConfig),
+      ui.label("sidebar.edge_to_edge_video"),
       ui.flexibleSpace(),
       ui.toggleButton(bindTo: .edgeToEdgeVideo, size: .small)
     ))
 
     self.lockWindowAspectStack = ui.hStack(
-      ui.image("lock.rectangle", size: 20),
-      ui.label("Lock Window Aspect Ratio"),
+      ui.image("custom.lock.rectangle", size: 20, config: .sidebarIconConfig),
+      ui.label("sidebar.lock_window_aspect"),
       ui.flexibleSpace(),
       ui.toggleButton(bindTo: .unlockWindowAspectRatio, size: .small, inverted: true)
     )
     videoSettingsStack.addArrangedSubview(lockWindowAspectStack)
 
     self.dockedUIStack = ui.hStack(
-      ui.image("dock.arrow.down.rectangle", size: 20),
-      ui.label("Docked Control Bar and Titlebar"),
+      ui.image("dock.arrow.down.rectangle", size: 20, config: .sidebarIconConfig),
+      ui.label("sidebar.docked"),
       ui.flexibleSpace(),
       ui.toggleButton(bindTo: .dockedControlBarAndTitlebar, size: .small)
     )
     videoSettingsStack.addArrangedSubview(dockedUIStack)
 
-    self.removeBlackBarBtn = SideBarButton("Remove black bars", image: .removeBlackbars)
+    self.removeBlackBarBtn = SideBarButton(ui.localized("sidebar.fit_window_to_video"), image: .removeBlackbars)
     removeBlackBarBtn.target = self
     removeBlackBarBtn.action = #selector(removeBlackBars)
     removeBlackBarBtn.size(height: 32)
@@ -143,7 +145,8 @@ class SidebarLayoutPane: SidebarScrollView {
     }
 
     documentView!.addSubview(stack)
-    stack.padding(.horizontal(.sidebarMargin), .vertical(4))
+    stack.padding(.horizontal(.sidebarMargin), from: self)
+    stack.padding(.vertical(4))
   }
   
   @MainActor required init?(coder: NSCoder) {
@@ -176,8 +179,9 @@ class SidebarLayoutPane: SidebarScrollView {
 
     self.oscLayoutSelector = OSCLayoutSelector()
 
-    let label = createSectionTitle("On Screen Controller")
+    let label = createSectionTitle("settings.$OnScreenController")
     let stack = ui.hStack(oscLayoutSelector.views)
+    stack.distribution = .fillEqually
 
     container.addSubview(label)
     container.addSubview(stack)
@@ -212,11 +216,11 @@ class SidebarLayoutPane: SidebarScrollView {
     let container = NSView()
     container.setContentHuggingPriority(.init(200), for: .horizontal)
 
-    let label = createSectionTitle("Sidebar")
+    let label = createSectionTitle("sidebar.sidebar")
     let config = [
-      ("gearshape.fill", "Settings", Preference.Key.sidebarSettingsDisplayAtLeading),
-      ("list.bullet.rectangle.fill", "Playlist and Chapters", Preference.Key.sidebarPlaylistDisplayAtLeading),
-      ("puzzlepiece.extension.fill", "Plugins", Preference.Key.sidebarPluginsDisplayAtLeading),
+      ("gearshape.fill", "sidebar.settings", Preference.Key.sidebarSettingsDisplayAtLeading),
+      ("list.bullet.rectangle.fill", "sidebar.playlist_and_chapters", Preference.Key.sidebarPlaylistDisplayAtLeading),
+      ("puzzlepiece.extension.fill", "sidebar.plugins", Preference.Key.sidebarPluginsDisplayAtLeading),
     ]
     let sidebarRows: [NSView] = [
       ui.hStack(
@@ -226,10 +230,10 @@ class SidebarLayoutPane: SidebarScrollView {
         ui.toggleButton(bindTo: .openSettingsSidebarOnRightEdgeHover, size: .mini)
       ),
       ui.label("sidebar.open_settings_on_edge_help", wrapping: true, isSmall: true, isSecondary: true),
-      createSectionTitle("Sidebar Position"),
+      createSectionTitle("sidebar.sidebar_position"),
     ] + config.map { img, text, key in
         ui.hStack(
-          ui.image(img),
+          ui.image(img, config: .sidebarIconConfig),
           ui.label(text),
           ui.flexibleSpace(),
           SidebarPosSwitch(key),
@@ -268,7 +272,7 @@ fileprivate class SideBarButton: NSView {
     translatesAutoresizingMaskIntoConstraints = false
     wantsLayer = true
     let background = CAGradientLayer()
-    background.borderColor = NSColor.separatorColor.cgColor
+    background.borderColor = NSColor.sidebarContainerBorder.cgColor
     background.borderWidth = 1
     background.cornerRadius = 8
     background.colors = [
@@ -331,7 +335,7 @@ fileprivate class OSCLayoutSelector: NSBox {
     
     var isActive: Bool = false {
       didSet {
-        animator().borderColor = isActive ? UIHelper.neutralSelectionColor : .separatorColor
+        animator().borderColor = isActive ? UIHelper.neutralSelectionColor : .sidebarContainerBorder
         animator().borderWidth = isActive ? 2 : 1
         animator().fillColor = isActive ? UIHelper.neutralSelectionColor.withAlphaComponent(0.12) :
           .gray.withAlphaComponent(0.1)
@@ -396,9 +400,9 @@ fileprivate class ThemeSwitch: NeutralSegmentedControl {
     setTag(0, forSegment: 0)
     setTag(2, forSegment: 1)
     setTag(4, forSegment: 2)
-    setLabel("Dark", forSegment: 0)
-    setLabel("Light", forSegment: 1)
-    setLabel("Auto", forSegment: 2)
+    setLabel(ui.localized("settings.themeMaterial.items.0"), forSegment: 0)
+    setLabel(ui.localized("settings.themeMaterial.items.2"), forSegment: 1)
+    setLabel(ui.localized("general.auto"), forSegment: 2)
 
     prefObserver.add(key, runNow: true) { [unowned self] _ in
       selectSegment(withTag: Preference.integer(for: key))

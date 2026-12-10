@@ -11,6 +11,14 @@ class UIHelper {
   static let shared = UIHelper()
   static let neutralSelectionColor = NSColor(white: 0.96, alpha: 1)
 
+  var table: String?
+  var scope: String?
+
+  init(table: String? = nil, scope: String? = nil) {
+    self.table = table
+    self.scope = scope
+  }
+
   func button(_ key: String, target: NSObject? = nil, action: Selector? = nil) -> NSButton {
     let btn = NSButton(title: localized(key), target: nil, action: nil)
     btn.translatesAutoresizingMaskIntoConstraints = false
@@ -19,13 +27,23 @@ class UIHelper {
     return btn
   }
 
-  func input(bindTo key: Preference.Key, fixedAlignmentRect: Bool = true, isFixedSize: Bool = true) -> NSTextField {
+  func input(bindTo key: Preference.Key, fixedAlignmentRect: Bool = true, isFixedSize: Bool = true,
+             range: ClosedRange<Double>? = nil, allowsFloats: Bool = false) -> NSTextField {
     let input = fixedAlignmentRect ? TextFieldWithFixedAlignmentRect() : NSTextField()
     input.translatesAutoresizingMaskIntoConstraints = false
     input.bezelStyle = .roundedBezel
     input.bind(.value, to: UserDefaults.standard, withKeyPath: key.rawValue)
     if isFixedSize {
       input.size(width: 48, height: 25)
+    }
+    if let range {
+      let formatter = NumberFormatter()
+      formatter.allowsFloats = allowsFloats
+      formatter.usesGroupingSeparator = false
+      formatter.minimum = NSNumber(value: range.lowerBound)
+      formatter.maximum = NSNumber(value: range.upperBound)
+      formatter.numberStyle = .decimal
+      input.formatter = formatter
     }
     return input
   }
@@ -39,7 +57,7 @@ class UIHelper {
     return textField
   }
 
-  func label(_ key: String, wrapping: Bool = false, font: NSFont? = nil, isSmall: Bool = false, isSecondary: Bool = false) -> NSTextField {
+  func label(_ key: String, wrapping: Bool = false, font: NSFont? = nil, isSmall: Bool = false, isSecondary: Bool = false, canCompress: Bool = true) -> NSTextField {
     let textField = if wrapping {
       NSTextField(wrappingLabelWithString: localized(key))
     } else {
@@ -55,6 +73,11 @@ class UIHelper {
     }
     if let font {
       textField.font = font
+    }
+    if canCompress {
+      textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      textField.allowsDefaultTighteningForTruncation = true
+      textField.lineBreakMode = .byTruncatingTail
     }
     return textField
   }
@@ -155,9 +178,10 @@ class UIHelper {
     return box
   }
 
-  func image(_ symbol: String..., size: CGFloat = 16, width: CGFloat? = nil, height: CGFloat? = nil, scaleUp: Bool = false) -> NSImageView {
+  func image(_ symbol: String..., size: CGFloat = 16, width: CGFloat? = nil, height: CGFloat? = nil,
+             config: NSImage.SymbolConfiguration? = nil, scaleUp: Bool = false) -> NSImageView {
     image(
-      .sf(symbol) ?? NSImage(named: .init(symbol[0])),
+      .sf(symbol, withConfiguration: config) ?? NSImage(named: .init(symbol[0])),
       size: size, width: width, height: height, scaleUp: scaleUp
     )
   }
@@ -169,8 +193,16 @@ class UIHelper {
     return imageView
   }
 
-  func localized(_ key: String) -> String {
-    NSLocalizedString(key, comment: key)
+  func localized(_ key: String, _ args: String...) -> String {
+    let key = if let scope { "\(scope).\(key)" } else { key }
+    let val = String(format: NSLocalizedString(key, tableName: table, comment: key), arguments: args)
+    if val == key {
+      let verbatimVal = NSLocalizedString(key, tableName: "VerbatimStrings", comment: key)
+      if verbatimVal != key {
+        return verbatimVal
+      }
+    }
+    return val
   }
 
   class TextFieldWithFixedAlignmentRect: NSTextField {
@@ -191,5 +223,27 @@ class NeutralSegmentedControl: NSSegmentedControl {
   required init?(coder: NSCoder) {
     super.init(coder: coder)
     selectedSegmentBezelColor = UIHelper.neutralSelectionColor
+  }
+}
+
+@objc(MPVColorStringTransformer) class MPVColorStringTransformer: ValueTransformer {
+
+  static override func allowsReverseTransformation() -> Bool {
+    return true
+  }
+
+  static override func transformedValueClass() -> AnyClass {
+    return NSString.self
+  }
+
+  // Serializes an NSColor to an mpv-recognized string
+  override func transformedValue(_ value: Any?) -> Any? {
+    guard let mpvColorString = value as? NSString else { return nil }
+    return NSColor(mpvColorString: String(mpvColorString))
+  }
+
+  override func reverseTransformedValue(_ value: Any?) -> Any? {
+    guard let color = value as? NSColor else { return nil }
+    return color.usingColorSpace(.deviceRGB)!.mpvColorString
   }
 }

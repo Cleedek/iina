@@ -140,6 +140,7 @@ class MenuController: NSObject, NSMenuDelegate {
   @IBOutlet weak var pictureInPicture: NSMenuItem!
   @IBOutlet weak var alwaysOnTop: NSMenuItem!
   @IBOutlet weak var lockAspectRatio: NSMenuItem!
+  @IBOutlet weak var liveText: NSMenuItem!
   @IBOutlet weak var aspectMenu: NSMenu!
   @IBOutlet weak var cropMenu: NSMenu!
   @IBOutlet weak var rotationMenu: NSMenu!
@@ -201,7 +202,7 @@ class MenuController: NSObject, NSMenuDelegate {
   @IBOutlet weak var customTouchBar: NSMenuItem!
   @IBOutlet weak var inspector: NSMenuItem!
   @IBOutlet weak var miniPlayer: NSMenuItem!
-
+  // Help
   @IBOutlet weak var debugDump: NSMenuItem!
 
   /// If `true` then all menu items are disabled.
@@ -293,6 +294,11 @@ class MenuController: NSObject, NSMenuDelegate {
     pictureInPicture.action = #selector(MainWindowController.menuTogglePIP(_:))
     alwaysOnTop.action = #selector(MainWindowController.menuAlwaysOnTop(_:))
     lockAspectRatio.action = #selector(MainWindowController.menuLockAspectRatio(_:))
+    if #available(macOS 13, *) {
+      liveText.action = #selector(MainWindowController.menuToggleLiveText(_:))
+    } else {
+      liveText.isHidden = true
+    }
 
     // -- aspect
     var aspectList = AppData.aspects
@@ -430,7 +436,7 @@ class MenuController: NSObject, NSMenuDelegate {
     inspector.action = #selector(MainMenuActionHandler.menuShowInspector(_:))
     miniPlayer.action = #selector(MainWindowController.menuSwitchToMiniPlayer(_:))
 
-    // Debug
+    // Help
 
     debugDump.isAlternate = true
     debugDump.keyEquivalentModifierMask = .option
@@ -523,6 +529,7 @@ class MenuController: NSObject, NSMenuDelegate {
     alwaysOnTop.state = isOntop ? .on : .off
     lockAspectRatio.state = Preference.unlockWindowAspectRatio ? .off : .on
     lockAspectRatio.isEnabled = Preference.bool(for: .edgeToEdgeVideo)
+    liveText.state = Preference.isLiveTextEnabled ? .on : .off
     deinterlace.state = player.info.deinterlace ? .on : .off
     fullScreen.title = isInFullScreen ? Constants.String.exitFullScreen : Constants.String.fullScreen
     pictureInPicture?.title = isInPIP ? Constants.String.exitPIP : Constants.String.pip
@@ -665,15 +672,13 @@ class MenuController: NSObject, NSMenuDelegate {
         }
       }
 
-      if #available(macOS 12.0, *) {
-        let devToolItem = NSMenuItem()
-        devToolItem.title = instance.plugin.name
+      let devToolItem = NSMenuItem()
+      devToolItem.title = instance.plugin.name
+      developerTool.submenu?.addItem(
+        menuItem(forPluginInstance: instance, tag: JavasctiptDevTool.JSMenuItemInstance))
+      if let globalInst = instance.plugin.globalInstance {
         developerTool.submenu?.addItem(
-          menuItem(forPluginInstance: instance, tag: JavasctiptDevTool.JSMenuItemInstance))
-        if let globalInst = instance.plugin.globalInstance {
-          developerTool.submenu?.addItem(
-            menuItem(forPluginInstance: globalInst, tag: JavasctiptDevTool.JSMenuItemInstance))
-        }
+          menuItem(forPluginInstance: globalInst, tag: JavasctiptDevTool.JSMenuItemInstance))
       }
     }
 
@@ -686,9 +691,7 @@ class MenuController: NSObject, NSMenuDelegate {
     }
 
     pluginMenu.addItem(.separator())
-    if #available(macOS 12.0, *) {
-      pluginMenu.addItem(developerTool)
-    }
+    pluginMenu.addItem(developerTool)
     pluginMenu.addItem(reloadPluginsItem)
 
   }
@@ -749,7 +752,7 @@ class MenuController: NSObject, NSMenuDelegate {
                     objectMap: [String: Any?]?,
                     action: Selector?, checkStateBlock block: @escaping (NSMenuItem) -> Bool) {
     // if use title
-    if let titles = titles {
+    if let titles {
       // options and objects must be same
       guard objects == nil || titles.count == objects?.count else {
         Logger.log("different object count when binding menu", level: .error)
@@ -767,7 +770,7 @@ class MenuController: NSObject, NSMenuDelegate {
       }
     }
     // if use map
-    if let objectMap = objectMap {
+    if let objectMap {
       for (title, obj) in objectMap {
         let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: "")
         menuItem.representedObject = obj
@@ -780,23 +783,16 @@ class MenuController: NSObject, NSMenuDelegate {
   }
 
   private func updateOpenMenuItems() {
-    if PlayerCore.nonIdle.count == 0 {
-      open.title = stringForOpen
+    if Preference.bool(for: .alwaysOpenInNewWindow) {
+      open.title = stringForOpenAlternative
       openAlternative.title = stringForOpen
-      openURL.title = stringForOpenURL
+      openURL.title = stringForOpenURLAlternative
       openURLAlternative.title = stringForOpenURL
     } else {
-      if Preference.bool(for: .alwaysOpenInNewWindow) {
-        open.title = stringForOpenAlternative
-        openAlternative.title = stringForOpen
-        openURL.title = stringForOpenURLAlternative
-        openURLAlternative.title = stringForOpenURL
-      } else {
-        open.title = stringForOpen
-        openAlternative.title = stringForOpenAlternative
-        openURL.title = stringForOpenURL
-        openURLAlternative.title = stringForOpenURLAlternative
-      }
+      open.title = stringForOpen
+      openAlternative.title = stringForOpenAlternative
+      openURL.title = stringForOpenURL
+      openURLAlternative.title = stringForOpenURLAlternative
     }
   }
 
@@ -886,6 +882,7 @@ class MenuController: NSObject, NSMenuDelegate {
       (smallerSize, true, [IINACommand.smallerWindow.rawValue], false, nil, nil),
       (fitToScreen, true, [IINACommand.fitToScreen.rawValue], false, nil, nil),
       (miniPlayer, true, [IINACommand.toggleMusicMode.rawValue], false, nil, nil),
+      (liveText, true, [IINACommand.liveText.rawValue], false, nil, nil),
       (pictureInPicture, true, [IINACommand.togglePIP.rawValue], false, nil, nil),
       (cycleVideoTracks, false, ["cycle", "video"], false, nil, nil),
       (cycleAudioTracks, false, ["cycle", "audio"], false, nil, nil),
@@ -986,9 +983,9 @@ class MenuController: NSObject, NSMenuDelegate {
     menuItem.keyEquivalent = kEqv
     menuItem.keyEquivalentModifierMask = kMdf
 
-    if let value = value, let l10nKey = l10nKey {
+    if let value, let l10nKey {
       menuItem.title = String(format: NSLocalizedString("menu." + l10nKey, comment: ""), abs(value).groupedStringUpTo6Decimals)
-      if let extraData = extraData {
+      if let extraData {
         menuItem.representedObject = (value, extraData)
       } else {
         menuItem.representedObject = value

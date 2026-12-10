@@ -17,18 +17,21 @@ class SidebarVideoPane: SidebarScrollView {
   init(player: PlayerCore) {
     self.player = player
     super.init(frame: .zero)
+    verticalScroller?.controlSize = .mini
 
     drawsBackground = false
 
-    let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
-
-    stack.addArrangedSubview(Container(TrackSelector(
+    let split = SidebarSplitView()
+    split.addArrangedSubview(Container(TrackSelector(
       .video,
       player: player,
       observedKeys: [.iinaVIDChanged]
     )) {
       $0.padding(.horizontal, .vertical)
     })
+
+    let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
+    split.addArrangedSubview(stack)
 
     stack.addArrangedSubview(Container(createSettingsView()) {
       $0.padding(.all(.sidebarContainerPadding))
@@ -46,8 +49,9 @@ class SidebarVideoPane: SidebarScrollView {
       $0.padding(.all(.sidebarContainerPadding))
     })
 
-    documentView!.addSubview(stack)
-    stack.padding(.horizontal(.sidebarMargin), .top(4), .bottom(.sidebarMargin))
+    documentView!.addSubview(split)
+    split.padding(.horizontal(.sidebarMargin), from: self)
+    split.padding(.top(4), .bottom(.sidebarMargin))
   }
   
   required init?(coder: NSCoder) {
@@ -65,19 +69,19 @@ class SidebarVideoPane: SidebarScrollView {
       wantsToGrow: true,
       ui.hStack(
         align: .centerY,
-        ui.image("aspectratio", size: 16),
+        ui.image("aspectratio", size: 16, config: .sidebarIconConfig),
         ui.label("sidebar.aspect_ratio", font: .boldSystemFont(ofSize: 12))
       ),
       AspectRatioView(player: player),
       ui.hStack(
         align: .centerY,
-        ui.image("crop", size: 16),
+        ui.image("crop", size: 16, config: .sidebarIconConfig),
         ui.label("sidebar.crop", font: .boldSystemFont(ofSize: 12))
       ),
       CropView(player: player),
       ui.hStack(
         align: .centerY,
-        ui.image("rotate.left", size: 16),
+        ui.image("rotate.left", size: 16, config: .sidebarIconConfig),
         ui.label("sidebar.rotation", font: .boldSystemFont(ofSize: 12))
       ),
       RotationView(player: player),
@@ -93,34 +97,205 @@ class SidebarVideoPane: SidebarScrollView {
     container.setContentHuggingPriority(.init(100), for: .horizontal)
     container.translatesAutoresizingMaskIntoConstraints = false
 
+    let hdrSwitch = NSSwitch()
+    if #available(macOS 26, *) {
+      hdrSwitch.controlSize = .small
+    }
+    hdrSwitch.target = self
+    hdrSwitch.action = #selector(hdrAction(_:))
+
+    let hdrRow = ui.hStack(
+      spacing: 8,
+      ui.image("sun.max", size: 16, config: .sidebarIconConfig),
+      ui.label("quicksetting.hdr"),
+      ui.flexibleSpace(),
+      hdrSwitch
+    )
+
+    let updateHDR = { [unowned self, weak hdrRow, weak hdrSwitch] in
+      let available = self.player.info.hdrAvailable
+      hdrRow?.isHidden = !available
+      if available {
+        hdrSwitch?.state = self.player.info.hdrEnabled ? .on : .off
+      }
+    }
+    updateHDR()
+    player.observe(.iinaHDRChanged) { _ in updateHDR() }
+
     let stack = ui.vStack(
       align: .leading,
       spacing: .sidebarItemSpacing,
       wantsToGrow: true,
       ui.hStack(
         spacing: 8,
-        ui.image("cpu", size: 16),
+        ui.image("cpu", size: 16, config: .sidebarIconConfig),
         ui.label("quicksetting.hwdec"),
         ui.flexibleSpace(),
         HwdecSwitch(player: player),
       ),
-      ui.hStack(
-        spacing: 8,
-        ui.image("sun.max", size: 16),
-        ui.label("quicksetting.hdr"),
-        ui.flexibleSpace(),
-        HDRSwitch(player: player)
-      )
+      hdrRow
     )
 
     container.addSubview(stack)
     stack.padding(.all)
     return container
   }
+
+  @objc private func hdrAction(_ sender: NSSwitch) {
+    self.player.info.hdrEnabled = sender.state == .on
+    self.player.refreshEdrMode()
+  }
 }
 
+fileprivate class HorizontalScrollViewWithIndicator: NSView {
+  enum IndicatorDirection {
+    case leading, trailing, hidden
+  }
 
-fileprivate class AspectRatioView: NSScrollView {
+  let scrollView = ScrollView()
+  private var indicator: NSButton!
+  private var indicatorDirection: IndicatorDirection = .trailing {
+    didSet {
+      switch indicatorDirection {
+      case .hidden:
+        indicator.isHidden = true
+      case .leading:
+        indicator.isHidden = false
+        indicator.image = .sf("chevron.backward")
+      case .trailing:
+        indicator.isHidden = false
+        indicator.image = .sf("chevron.forward")
+      }
+    }
+  }
+
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+
+    translatesAutoresizingMaskIntoConstraints = false
+
+    scrollView.parent = self
+    addSubview(scrollView)
+
+    self.indicator = NSButton(
+      image: .sf("chevron.forward")!,
+      target: self,
+      action: #selector(indicatorAction)
+    )
+    indicator.translatesAutoresizingMaskIntoConstraints = false
+    indicator.bezelStyle = .smallSquare
+    indicator.isBordered = false
+    addSubview(indicator)
+    indicator.size(width: 8).padding(.trailing).center(.y)
+    scrollView.padding(.vertical, .leading).spacing(.trailing(4), to: indicator)
+  }
+  
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  @objc private func indicatorAction(_ sender: NSButton) {
+    guard let width = scrollView.documentView?.frame.width else { return }
+
+    let point = if indicatorDirection == .trailing {
+      NSPoint(x: width - scrollView.contentSize.width, y: 0)
+    } else {
+      NSPoint(x: 0, y: 0)
+    }
+    NSAnimationContext.runAnimationGroup({ context in
+      context.duration = 0.3
+      scrollView.contentView.animator().setBoundsOrigin(point)
+    })
+  }
+
+  class ScrollView: NSScrollView {
+    var parent: HorizontalScrollViewWithIndicator!
+
+    override init(frame frameRect: NSRect) {
+      super.init(frame: frameRect)
+
+      translatesAutoresizingMaskIntoConstraints = false
+      drawsBackground = false
+      hasVerticalScroller = false
+      hasHorizontalScroller = false
+      verticalScrollElasticity = .none
+
+      contentView.postsBoundsChangedNotifications = true
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(updateMask),
+        name: NSView.boundsDidChangeNotification,
+        object: contentView
+      )
+    }
+
+    required init?(coder: NSCoder) {
+      fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+      NotificationCenter.default.removeObserver(self)
+    }
+
+    override func layout() {
+      super.layout()
+      updateMask()
+    }
+
+    @objc private func updateMask(_ notification: Notification? = nil) {
+      guard let documentView else { return }
+
+      let visibleWidth = contentView.bounds.width
+      let contentWidth = documentView.frame.width
+      let originX      = contentView.bounds.origin.x
+
+      guard contentWidth > visibleWidth else {
+        parent.indicatorDirection = .hidden
+        return
+      }
+
+      let eps: CGFloat = 1
+      let hasTrailing  = originX <= eps
+      let hasLeading = originX + visibleWidth >= contentWidth - eps
+
+      parent.indicatorDirection = hasLeading ? .leading : hasTrailing ? .trailing : .hidden
+    }
+
+    /// Translate vertical scrolling events to horizontal for mouse control
+    override func scrollWheel(with event: NSEvent) {
+      if event.scrollingDeltaX != 0 {
+        super.scrollWheel(with: event)
+        return
+      }
+
+      guard let cg = event.cgEvent?.copy() else {
+        super.scrollWheel(with: event)
+        return
+      }
+
+      let lineV = cg.getDoubleValueField(.scrollWheelEventDeltaAxis1)
+      cg.setDoubleValueField(.scrollWheelEventDeltaAxis1, value: 0)
+      cg.setDoubleValueField(.scrollWheelEventDeltaAxis2, value: lineV)
+
+      let pxV = cg.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+      cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: 0)
+      cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: pxV)
+
+      let fpV = cg.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+      cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
+      cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: fpV)
+
+      guard let swapped = NSEvent(cgEvent: cg) else {
+        super.scrollWheel(with: event)
+        return
+      }
+
+      super.scrollWheel(with: swapped)
+    }
+  }
+}
+
+fileprivate class AspectRatioView: HorizontalScrollViewWithIndicator {
   private unowned let player: PlayerCore
   private var segmentControl: NSSegmentedControl!
   private var input: NSTextField!
@@ -129,14 +304,8 @@ fileprivate class AspectRatioView: NSScrollView {
     self.player = player
     super.init(frame: .zero)
 
-    translatesAutoresizingMaskIntoConstraints = false
-    drawsBackground = false
-    hasVerticalScroller = false
-    hasHorizontalScroller = true
-    autohidesScrollers = true
-
     self.segmentControl = NeutralSegmentedControl(
-      labels: AppData.aspectsInPanel,
+      labels: [ui.localized("quicksetting.item_default")] + AppData.aspectsInPanel.dropFirst(1),
       trackingMode: .selectOne,
       target: self, action: #selector(aspectRatioAction)
     )
@@ -148,11 +317,12 @@ fileprivate class AspectRatioView: NSScrollView {
     input.target = self
     input.action = #selector(aspectRatioAction)
 
-    documentView = ui.hStack(
+    scrollView.documentView = ui.hStack(
       spacing: 8, segmentControl, input
     )
     size(height: 24)
 
+    update()
     player.observe(.iinaVideoParamsChanged) { [unowned self] _ in
       update()
     }
@@ -189,7 +359,7 @@ fileprivate class AspectRatioView: NSScrollView {
 }
 
 
-fileprivate class CropView: NSScrollView {
+fileprivate class CropView: HorizontalScrollViewWithIndicator {
   private unowned let player: PlayerCore
   private var segmentControl: NSSegmentedControl!
 
@@ -197,22 +367,17 @@ fileprivate class CropView: NSScrollView {
     self.player = player
     super.init(frame: .zero)
 
-    translatesAutoresizingMaskIntoConstraints = false
-    drawsBackground = false
-    hasVerticalScroller = false
-    hasHorizontalScroller = true
-    autohidesScrollers = true
-
     self.segmentControl = NeutralSegmentedControl(
-      labels: AppData.cropsInPanel + [NSLocalizedString("menu.crop_custom", comment: "")],
+      labels: [ui.localized("quicksetting.item_none")] + AppData.cropsInPanel.dropFirst(1) + [ui.localized("menu.crop_custom")],
       trackingMode: .selectOne,
       target: self, action: #selector(cropAction)
     )
     segmentControl.selectedSegment = 0
 
-    documentView = segmentControl
+    scrollView.documentView = segmentControl
     size(height: 24)
 
+    update()
     player.observe(.iinaVideoParamsChanged) { [unowned self] _ in
       update()
     }
@@ -236,9 +401,14 @@ fileprivate class CropView: NSScrollView {
   @objc private func cropAction(_ sender: AnyObject) {
     if segmentControl.selectedSegment == segmentControl.segmentCount - 1 {
       guard let mainWindow = player.mainWindow else { return }
-      // User clicked on "Custom...": show custom crop UI
-      mainWindow.sidebars.hideAllSideBars {
-        mainWindow.enterInteractiveMode(.crop, selectWholeVideoByDefault: true)
+      // User clicked on "Custom...": show interactive mode
+      // run asynchronically to wait for potential videoview resize
+      Task { @MainActor in
+        mainWindow.player.removeCropFilter()
+        mainWindow.forceDraw("reset crop filter")
+        mainWindow.sidebars.hideAllSideBars {
+          mainWindow.interactiveMode.enter(mode: .crop, selectWholeVideoByDefault: true)
+        }
       }
     } else {
       let cropStr = AppData.cropsInPanel[segmentControl.selectedSegment]
@@ -264,6 +434,7 @@ fileprivate class RotationView: NSView {
       trackingMode: .selectOne,
       target: self, action: #selector(rotationAction)
     )
+    segmentControl.translatesAutoresizingMaskIntoConstraints = false
     segmentControl.selectedSegment = 0
     for i in 0..<segmentControl.segmentCount {
       segmentControl.setTag(i, forSegment: i)
@@ -272,6 +443,7 @@ fileprivate class RotationView: NSView {
     addSubview(segmentControl)
     segmentControl.padding(.all)
 
+    update()
     player.observe(.iinaVideoParamsChanged) { [unowned self] _ in
       update()
     }
@@ -327,39 +499,7 @@ fileprivate class HwdecSwitch: NSSwitch {
   }
 }
 
-fileprivate class HDRSwitch: NSSwitch {
-  private unowned let player: PlayerCore
 
-  init(player: PlayerCore) {
-    self.player = player
-    super.init(frame: .zero)
-
-    if #available(macOS 26, *) {
-      controlSize = .small
-    }
-    target = self
-    action = #selector(hdrAction)
-    update()
-
-    player.observe(.iinaHDRChanged) { [unowned self] _ in
-      update()
-    }
-  }
-
-  private func update() {
-    isEnabled = player.info.hdrAvailable
-    state = (player.info.hdrAvailable && player.info.hdrEnabled) ? .on : .off
-  }
-
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-
-  @objc private func hdrAction(_ sender: AnyObject) {
-    self.player.info.hdrEnabled = sender.state == .on
-    self.player.refreshEdrMode()
-  }
-}
 
 
 fileprivate let speedFormatter: NumberFormatter = {
@@ -378,7 +518,8 @@ fileprivate let speedFormatter: NumberFormatter = {
 
 fileprivate class SpeedView: SidebarSliderView {
   override var titleImage: NSImage? {
-    .sf("chevron.forward.dotted.chevron.forward", "forward.fill")
+    .sf("chevron.forward.dotted.chevron.forward", "forward.fill",
+        withConfiguration: .sidebarIconConfig)
   }
   override var titleKey: String { "sidebar.speed" }
 
@@ -398,7 +539,7 @@ fileprivate class SpeedView: SidebarSliderView {
       slider.neutralValue = 8
     }
     input.formatter = speedFormatter
-    resetButton.toolTip = NSLocalizedString("quicksetting.reset_speed", comment: "Reset speed to 1x")
+    resetButton.toolTip = ui.localized("quicksetting.reset_speed")
   }
 
   /// Return the slider value that represents the given playback speed.
@@ -509,7 +650,7 @@ fileprivate class EqualizerView: NSView {
     var firstLabel: NSTextField?
 
     for c in configs {
-      let label = ui.label("sidebar.\(c.labelKey)", isSmall: true)
+      let label = ui.label("sidebar.\(c.labelKey)", isSmall: true, canCompress: false)
 
       let slider = NSSlider()
       slider.tag = c.tag
@@ -547,6 +688,7 @@ fileprivate class EqualizerView: NSView {
     addSubview(stack)
     stack.padding(.horizontal(1), .vertical(2))
 
+    update()
     player.observe(.iinaVideoEqualizerChanged) { [unowned self] _ in
       update()
     }

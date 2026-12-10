@@ -112,7 +112,8 @@ File.open(File.join(__dir__, 'MPVOption.swift'), 'w') do |file|
 
   option_sections.each do |section|
     section_title = section.at_css 'h2'
-    section_title_camel = section_title.content.to_camel
+    # Must remove suffix from "Network backend (libcurl)"
+    section_title_camel = section_title.content.to_camel.delete_suffix('(libcurl)')
     if section_title_camel == 'TV' then next end  # jump tv
     file.write "  struct #{section_title_camel} {\n"
     option_list = section.xpath './dl/dt/tt'
@@ -150,7 +151,7 @@ end
 
 # command
 
-command_list = doc.css '#list-of-input-commands > .docutils > dt > tt, #input-commands-that-are-possibly-subject-to-change > .docutils > dt > tt'
+command_list = doc.css '#list-of-input-commands > .section > .docutils > dt > tt'
 
 File.open(File.join(__dir__, 'MPVCommand.swift'), 'w') do |file|
   file.write "import Foundation\n\n"

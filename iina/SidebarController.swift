@@ -8,17 +8,10 @@
 
 import Cocoa
 
-fileprivate let SettingsWidth: CGFloat = 360
-fileprivate let PlaylistMinWidth: CGFloat = 240
-fileprivate let PlaylistMaxWidth: CGFloat = 800
 fileprivate let SideBarAnimationDuration = 0.24
 fileprivate let SideBarEdgeMargin: CGFloat = 8
 fileprivate let SettingsEdgeHoverWidth: CGFloat = 16
 
-/// View controllers that can be embedded in a sidebar implement this.
-protocol SidebarViewController {
-  var downShift: CGFloat { get set }
-}
 
 /// Owns the two side panels (left/right), the view controllers that can be embedded in them, and
 /// all animation, hit-testing, and resize logic. `MainWindowController` delegates mouse events
@@ -30,31 +23,11 @@ class SidebarController: NSObject {
   }
 
   /// What's currently embedded in a sidebar panel.
-  enum ViewType: CaseIterable {
+  enum ViewType {
     case hidden
     case settings
     case playlist
     case plugins
-
-    var prefKey: Preference.Key? {
-      switch self {
-      case .settings: .sidebarSettingsDisplayAtLeading
-      case .playlist: .sidebarPlaylistDisplayAtLeading
-      case .plugins: .sidebarPluginsDisplayAtLeading
-      case .hidden: nil
-      }
-    }
-
-    var width: CGFloat {
-      switch self {
-      case .settings, .plugins:
-        return SettingsWidth
-      case .playlist:
-        return CGFloat(Preference.integer(for: .playlistWidth)).clamped(to: PlaylistMinWidth...PlaylistMaxWidth)
-      case .hidden:
-        return 0
-      }
-    }
   }
 
   /// Holds the view, layout constraints, and animation state for one side's sidebar.
@@ -63,17 +36,21 @@ class SidebarController: NSObject {
   /// hidden (slid off-screen) and a small positive margin (`visibleEdgeMargin` or `0`) when shown.
   class Panel {
     let side: Side
-    let view: SideBarView
+    let view: SideBarContainer
     var widthConstraint: NSLayoutConstraint!
     var edgeConstraint: NSLayoutConstraint!
     var topConstraint: NSLayoutConstraint!
     var bottomConstraint: NSLayoutConstraint!
-    var status: ViewType = .hidden {
-      didSet { NotificationCenter.default.post(name: .iinaSidebarStatusChanged, object: nil) }
+    var status: ViewType = .hidden
+    var animationState: MainWindowController.UIAnimationState = .hidden {
+      didSet {
+        if animationState == .hidden || animationState == .shown {
+          NotificationCenter.default.post(name: .iinaSidebarStatusChanged, object: nil)
+        }
+      }
     }
-    var animationState: MainWindowController.UIAnimationState = .hidden
 
-    init(side: Side, view: SideBarView) {
+    init(side: Side, view: SideBarContainer) {
       self.side = side
       self.view = view
     }
@@ -92,16 +69,11 @@ class SidebarController: NSObject {
     super.init()
 
     // observe sidebar positions
-    prefObserver.addAll(ViewType.allCases.compactMap { $0.prefKey }) { [unowned self] key in
-      guard let viewType = ViewType.allCases.first(where: { $0.prefKey == key }) else { return }
-      if (isShowing(viewType)) {
+    prefObserver.addAll(viewControllers.map { $0.leadingPrefKey }) { [unowned self] key in
+      guard let vc = viewControllers.first(where: { $0.leadingPrefKey == key }) else { return }
+      if isShowing(vc.sidebarType) {
         hideAllSideBars(animate: false) {
-          switch viewType {
-          case .settings: self.showSettings()
-          case .playlist: self.showPlaylist()
-          case .plugins: self.showPlugin(tab: nil)
-          default: break
-          }
+          self.show(sidebar: vc.sidebarType)
         }
       }
     }
@@ -113,11 +85,17 @@ class SidebarController: NSObject {
     }
   }
 
-  lazy var leadingSidebar: Panel = Panel(side: .leading, view: SideBarView(mainWindow: mainWindow))
-  lazy var trailingSidebar: Panel = Panel(side: .trailing, view: SideBarView(mainWindow: mainWindow))
+  lazy var leadingSidebar: Panel = Panel(
+    side: .leading,
+    view: SideBarContainer(mainWindow: mainWindow, isLeading: true)
+  )
+  lazy var trailingSidebar: Panel = Panel(
+    side: .trailing,
+    view: SideBarContainer(mainWindow: mainWindow, isLeading: false)
+  )
   var sideBars: [Panel] { [leadingSidebar, trailingSidebar] }
 
-  /// Set while the user is dragging the playlist resize handle. Drives cursor change.
+  /// Set while the user is dragging a sidebar's resize handle. Drives cursor change.
   var resizingSidebarSide: Side? {
     didSet {
       if resizingSidebarSide != nil {
@@ -136,7 +114,19 @@ class SidebarController: NSObject {
   lazy var quickSettingView = QuickSettingViewController(mainWindow: mainWindow)
   lazy var playlistView = PlaylistViewController(mainWindow: mainWindow)
   lazy var pluginView = PluginViewController(mainWindow: mainWindow)
-  lazy var subPopoverView = playlistView.subPopover?.contentViewController?.view
+
+  private func viewController(for viewType: ViewType) -> SidebarViewController? {
+    switch viewType {
+    case .settings: quickSettingView
+    case .playlist: playlistView
+    case .plugins: pluginView
+    case .hidden: nil
+    }
+  }
+
+  private var viewControllers: [SidebarViewController] {
+    [quickSettingView, playlistView, pluginView]
+  }
 
   // MARK: - Layout setup (called from windowDidLoad)
 
@@ -172,15 +162,17 @@ class SidebarController: NSObject {
 
   // MARK: - Queries
 
-  private func sidebarPosChanged(_ key: Preference.Key) {
-  }
-
   func sideBar(for side: Side) -> Panel {
     side == .leading ? leadingSidebar : trailingSidebar
   }
 
-  func isShowing(_ type: ViewType) -> Bool {
-    sideBars.contains { $0.status == type }
+  func isShowing(_ type: ViewType, tab: QuickSettingViewController.TabType? = nil) -> Bool {
+    if let tab {
+      sideBars.contains { viewController(for: $0.status)?.currentTab == tab }
+    } else {
+      // only return whether sidebar type is showing
+      sideBars.contains { $0.status == type }
+    }
   }
 
   var isAnyVisible: Bool {
@@ -189,13 +181,13 @@ class SidebarController: NSObject {
 
   /// Views that should swallow mouse events instead of letting them reach the video area.
   var mouseActionDisabledViews: [NSView?] {
-    [trailingSidebar.view, leadingSidebar.view, subPopoverView]
+    [trailingSidebar.view, leadingSidebar.view]
   }
 
   func isEventCoveringVisibleSidebar(_ event: NSEvent) -> Bool {
     sideBars.contains { panel in
       !panel.view.isHidden && event.inAnyOf([panel.view])
-    } || event.inAnyOf([subPopoverView])
+    }
   }
 
   /// Reveals Settings after the pointer deliberately rests against the player's right edge.
@@ -203,7 +195,7 @@ class SidebarController: NSObject {
   func handleMouseMoved(_ event: NSEvent) {
     guard Preference.bool(for: .openSettingsSidebarOnRightEdgeHover),
           !isAnyVisible,
-          !mainWindow.isInInteractiveMode,
+          !mainWindow.interactiveMode.isActive,
           isMouseAtRightEdge(event.locationInWindow) else {
       cancelSettingsEdgeHover()
       return
@@ -216,7 +208,7 @@ class SidebarController: NSObject {
       guard Preference.bool(for: .openSettingsSidebarOnRightEdgeHover),
             !self.isAnyVisible,
             self.isMouseAtRightEdge() else { return }
-      self.showSettings(force: true, hideIfAlreadyShown: false)
+      self.show(sidebar: .settings, force: true, hideIfAlreadyShown: false)
     }
   }
 
@@ -236,16 +228,8 @@ class SidebarController: NSObject {
   }
 
   private func side(for type: ViewType) -> Side {
-    switch type {
-    case .playlist:
-      return Preference.bool(for: .sidebarPlaylistDisplayAtLeading) ? .leading : .trailing
-    case .settings:
-      return Preference.bool(for: .sidebarSettingsDisplayAtLeading) ? .leading : .trailing
-    case .plugins:
-      return Preference.bool(for: .sidebarPluginsDisplayAtLeading) ? .leading : .trailing
-    default:
-      return .trailing
-    }
+    guard let vc = viewController(for: type) else { return .trailing }
+    return vc.isLeading ? .leading : .trailing
   }
 
   // MARK: - Mouse routing
@@ -253,7 +237,7 @@ class SidebarController: NSObject {
   /// Returns true if the event was consumed by sidebar logic (caller should NOT call `super`).
   func handleMouseDown(_ event: NSEvent, at location: NSPoint) -> Bool {
     if let panel = sideBars.first(where: {
-      $0.status == .playlist && NSPointInRect(location, playlistDraggingRect(for: $0.side))
+      $0.status != .hidden && NSPointInRect(location, resizeHandleRect(for: $0.side))
     }) {
       resizingSidebarSide = panel.side
       return true
@@ -266,11 +250,12 @@ class SidebarController: NSObject {
   /// Returns true if the event was consumed (an in-progress sidebar resize).
   func handleMouseDragged(_ event: NSEvent) -> Bool {
     guard let side = resizingSidebarSide else { return false }
+    let panel = sideBar(for: side)
+    guard let range = viewController(for: panel.status)?.widthRange else { return false }
     let x = event.locationInWindow.x
     let newWidth = (visuallyOnLeft(side) ? x : mainWindow.window!.frame.width - x) - 2
-    let maxWidth = min(sidebarMaxWidth, PlaylistMaxWidth)
-    let clamped = newWidth.clamped(to: PlaylistMinWidth...maxWidth)
-    let panel = sideBar(for: side)
+    let maxWidth = max(range.lowerBound, min(sidebarMaxWidth, range.upperBound))
+    let clamped = newWidth.clamped(to: range.lowerBound...maxWidth)
     panel.widthConstraint.constant = clamped
     return true
   }
@@ -280,13 +265,15 @@ class SidebarController: NSObject {
   func handleMouseUp(_ event: NSEvent) -> Bool {
     if let side = resizingSidebarSide {
       resizingSidebarSide = nil
-      Preference.set(Int(sideBar(for: side).widthConstraint.constant), for: .playlistWidth)
+      let panel = sideBar(for: side)
+      let key: Preference.Key = side == .leading ? .leadingSidebarWidth : .trailingSidebarWidth
+      Preference.set(Int(panel.widthConstraint.constant), for: key)
       return true
     }
     // Never interpret a control click inside a sidebar as a click on the video behind it.
     guard !isEventCoveringVisibleSidebar(event) else { return false }
     let isSingleClick = event.clickCount <= 1 && mainWindow.videoView.lastEventId == event.eventNumber
-    if isSingleClick && isAnyVisible && Preference.bool(for: .edgeToEdgeVideo) {
+    if isSingleClick && isAnyVisible && Preference.bool(for: .edgeToEdgeVideo) && !isEventCoveringVisibleSidebar(event) {
       hideAllSideBars()
       return true
     }
@@ -301,15 +288,15 @@ class SidebarController: NSObject {
   }
 
   /// 4pt strip on the sidebar's inner edge (toward the video center) used as the resize handle.
-  func playlistDraggingRect(for side: Side) -> NSRect {
+  func resizeHandleRect(for side: Side) -> NSRect {
     let sf = sideBar(for: side).view.frame
     let originX = visuallyOnLeft(side) ? sf.maxX : sf.minX - 4
     return NSRect(x: originX, y: sf.minY, width: 4, height: sf.height)
   }
 
   private var sidebarMaxWidth: CGFloat {
-    guard let window = mainWindow.window else { return PlaylistMaxWidth }
-    return max(window.frame.width * 0.8, PlaylistMinWidth)
+    guard let window = mainWindow.window else { return .greatestFiniteMagnitude }
+    return window.frame.width * 0.8
   }
 
   // MARK: - Show
@@ -375,6 +362,14 @@ class SidebarController: NSObject {
     }
   }
 
+  private func replaceSideBar(with viewController: SidebarViewController, type: ViewType, in panel: Panel) {
+    panel.status = type
+    panel.view.setContent(viewController.view)
+    viewController.view.padding(.all)
+    viewController.downShift = 0
+    NotificationCenter.default.post(name: .iinaSidebarStatusChanged, object: nil)
+  }
+
   /// Show the given sidebar on its configured side.
   ///
   /// Normally the sidebar is revealed by sliding it into view. However if the macOS [System Settings](https://support.apple.com/guide/mac-help/change-system-settings-mh15217/mac)
@@ -383,12 +378,9 @@ class SidebarController: NSObject {
   /// `Disable animations` setting then the duration of the animation will be set to zero making the
   /// sidebar appear instantly.
   private func showSideBar(viewController: SidebarViewController, type: ViewType) {
-    guard !mainWindow.isInInteractiveMode else { return }
-    guard let view = (viewController as? NSViewController)?.view else {
-      Logger.fatal("viewController is not a NSViewController")
-    }
+    guard !mainWindow.interactiveMode.isActive else { return }
     let panel = sideBar(for: side(for: type))
-    let width = type.width.clamped(to: 0...sidebarMaxWidth)
+    let width = viewController.width.clamped(to: 0...sidebarMaxWidth)
     let margin = panel.visibleEdgeMargin
 
     panel.animationState = .willShow
@@ -403,9 +395,8 @@ class SidebarController: NSObject {
       panel.view.isHidden = false
     }
     panel.status = type
-    panel.view.setContent(view)
-    view.padding(.all)
-    var viewController = viewController
+    panel.view.setContent(viewController.view)
+    viewController.view.padding(.all)
     viewController.downShift = 0
 
     NSAnimationContext.runAnimationGroup({ context in
@@ -489,8 +480,7 @@ class SidebarController: NSObject {
   /// - Otherwise it shows on the configured side, displacing any other type currently there.
   private func toggleSideBar(type: ViewType,
                              viewController: SidebarViewController,
-                             isSameTab: () -> Bool,
-                             switchTab: () -> Void,
+                             tab: SidebarViewController.TabType?,
                              force: Bool,
                              hideIfAlreadyShown: Bool) {
     let targetSide = side(for: type)
@@ -500,10 +490,12 @@ class SidebarController: NSObject {
       return  // don't interrupt in-flight animation on the target side
     }
 
+    let switchTab = { if let tab { viewController.pleaseSwitchToTab(tab) } }
+
     // If this type is already visible (possibly on the other side after a config change), treat
     // a same-tab request as toggle-off and a different-tab request as a tab switch in place.
     if let visiblePanel = sideBars.first(where: { $0.status == type }) {
-      if isSameTab() {
+      if tab == nil || viewController.currentTab == tab {
         if hideIfAlreadyShown { hideSideBar(side: visiblePanel.side) }
       } else {
         switchTab()
@@ -515,46 +507,30 @@ class SidebarController: NSObject {
     if targetPanel.status == .hidden {
       showSideBar(viewController: viewController, type: type)
     } else {
-      // Target side currently shows a different type — replace it.
-      hideSideBar(side: targetSide) {
-        self.showSideBar(viewController: viewController, type: type)
-      }
+      replaceSideBar(with: viewController, type: type, in: targetPanel)
     }
   }
 
-  func showSettings(tab: QuickSettingViewController.TabViewType? = nil, force: Bool = false, hideIfAlreadyShown: Bool = true) {
-    let view = quickSettingView
-    toggleSideBar(
-      type: .settings,
-      viewController: view,
-      isSameTab: { tab == nil || view.currentTab == tab },
-      switchTab: { if let tab = tab { view.pleaseSwitchToTab(tab) } },
-      force: force,
-      hideIfAlreadyShown: hideIfAlreadyShown
-    )
-  }
+  func show(sidebar: ViewType? = nil, tab: String? = nil, force: Bool = false, hideIfAlreadyShown: Bool = true) {
+    let view: SidebarViewController = if let sidebar {
+      switch sidebar {
+      case .settings: quickSettingView
+      case .playlist: playlistView
+      case .plugins: pluginView
+      default: fatalError("sidebar must be settings, playlist or plugin")
+      }
+    } else {
+      if let tab {
+        [quickSettingView, playlistView, pluginView].first { $0.findTab(named: tab) != nil }!
+      } else {
+        fatalError("sidebar or tab is required")
+      }
+    }
+    let tabType = tab.flatMap(view.findTab(named:))
 
-  func showPlaylist(tab: PlaylistViewController.TabViewType? = nil, force: Bool = false, hideIfAlreadyShown: Bool = true) {
-    let view = playlistView
-    toggleSideBar(
-      type: .playlist,
-      viewController: view,
-      isSameTab: { tab == nil || view.currentTab == tab },
-      switchTab: { if let tab = tab { view.pleaseSwitchToTab(tab) } },
-      force: force,
-      hideIfAlreadyShown: hideIfAlreadyShown
-    )
-  }
+    let sidebar = sidebar ?? (view == quickSettingView ? .settings : view == playlistView ? .playlist : .plugins)
 
-  func showPlugin(tab: String?, force: Bool = false, hideIfAlreadyShown: Bool = true) {
-    let view = pluginView
-    toggleSideBar(
-      type: .plugins,
-      viewController: view,
-      isSameTab: { tab == nil || view.currentPluginID == tab },
-      switchTab: { if let tab = tab { view.pleaseSwitchToTab(tab) } },
-      force: force,
-      hideIfAlreadyShown: hideIfAlreadyShown
-    )
+    toggleSideBar(type: sidebar, viewController: view, tab: tabType,
+                  force: force, hideIfAlreadyShown: hideIfAlreadyShown)
   }
 }

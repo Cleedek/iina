@@ -23,6 +23,8 @@ class Titlebar: NSView {
   /// Default inset for the title container from the leading edge — clears the traffic lights.
   static let docIconLeadingPadding: CGFloat = 86
 
+  private let accessoryIconConfig = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+
   let useSystemTitle = false
 
   var isTransparent = false {
@@ -59,6 +61,9 @@ class Titlebar: NSView {
   private var hasOSC = false
   private var isInFullScreen = false
 
+  // Only set on macOS 15 and below
+  private var titleCenterConstraint: NSLayoutConstraint?
+
   init(mainWindow: MainWindowController) {
     self.mainWindow = mainWindow
 
@@ -71,18 +76,16 @@ class Titlebar: NSView {
     titleBarBottomBorder.translatesAutoresizingMaskIntoConstraints = false
 
     self.onTopButton = NSButton(
-      image: .sf("pin")!,
+      image: .sf("pin", withConfiguration: accessoryIconConfig)!,
       target: mainWindow,
       action: #selector(MainWindowController.ontopButtonAction)
     )
-    onTopButton.translatesAutoresizingMaskIntoConstraints = false
 
     self.removeBlackBarButton = NSButton(
-      image: .removeBlackbars,
+      image: .sf("remove.blackbars", withConfiguration: accessoryIconConfig)!,
       target: mainWindow,
       action: #selector(MainWindowController.removeVideoViewBlackBars)
     )
-    removeBlackBarButton.translatesAutoresizingMaskIntoConstraints = false
 
     super.init(frame: .zero)
 
@@ -108,11 +111,17 @@ class Titlebar: NSView {
     titleBarBottomBorder.fillColor = .titleBarBorder
     titleBarBottomBorder.padding(.horizontal, .bottom).size(height: 1)
 
-    onTopButton.frame.size.width = 30
+    onTopButton.size(height: 16)
+    onTopButton.imageScaling = .scaleProportionallyDown
+    onTopButton.translatesAutoresizingMaskIntoConstraints = false
+    onTopButton.bezelStyle = .smallSquare
     onTopButton.isBordered = false
     updateOnTopIcon()
 
-    removeBlackBarButton.frame.size.width = 30
+    removeBlackBarButton.size(height: 16)
+    removeBlackBarButton.imageScaling = .scaleProportionallyDown
+    removeBlackBarButton.translatesAutoresizingMaskIntoConstraints = false
+    removeBlackBarButton.bezelStyle = .smallSquare
     removeBlackBarButton.isBordered = false
     updateRemoveBlackBarButton()
 
@@ -148,6 +157,7 @@ class Titlebar: NSView {
       self.titlebarContainer = NSView()
       titlebarContainer.translatesAutoresizingMaskIntoConstraints = false
       container.addArrangedSubview(titlebarContainer)
+      titlebarContainer.padding(.horizontal)
       titleHeightConstraint = titlebarContainer.heightAnchor.constraint(equalToConstant: 0)
       LayoutValue.titlebarHeight.use { [weak self] value in
         self?.titleHeightConstraint.constant = value
@@ -160,18 +170,30 @@ class Titlebar: NSView {
       docIcon.padding(.leading(greaterThan: Titlebar.docIconLeadingPadding))
         .center(.y).size(width: 16, height: 16)
 
-      self.titleLeadingConstraint = docIcon.leadingAnchor
-        .constraint(equalTo: titlebarContainer.leadingAnchor, constant: Titlebar.docIconLeadingPadding)
-      titleLeadingConstraint.priority = .defaultHigh
-      titleLeadingConstraint.isActive = true
-
       self.titleTextField = NSTextField(labelWithString: window.title)
       titleTextField.translatesAutoresizingMaskIntoConstraints = false
       titleTextField.font = .titleBarFont(ofSize: 13)
       titleTextField.lineBreakMode = .byTruncatingMiddle
-      titleTextField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      titleTextField.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+      titleTextField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
       titlebarContainer.addSubview(titleTextField)
       titleTextField.spacing(.leading(2), to: docIcon).center(.y)
+
+      if #available(macOS 26.0, *) {
+        self.titleLeadingConstraint = docIcon.leadingAnchor
+          .constraint(equalTo: titlebarContainer.leadingAnchor, constant: Titlebar.docIconLeadingPadding)
+      } else {
+        // on macOS 15 or below, titlebar is centered
+        self.titleLeadingConstraint = docIcon.leadingAnchor
+          .constraint(greaterThanOrEqualTo: titlebarContainer.leadingAnchor, constant: Titlebar.docIconLeadingPadding)
+        let centerConstraint = titleTextField.centerXAnchor.constraint(equalTo: titlebarContainer.centerXAnchor)
+        centerConstraint.priority = .defaultLow
+        centerConstraint.isActive = true
+        titleCenterConstraint = centerConstraint
+        titleTextField.setContentCompressionResistancePriority(.init(300), for: .horizontal)
+      }
+      titleLeadingConstraint.priority = .defaultHigh
+      titleLeadingConstraint.isActive = true
 
       let accessoryView = NSStackView(views: [removeBlackBarButton, onTopButton])
       accessoryView.translatesAutoresizingMaskIntoConstraints = false
@@ -193,7 +215,7 @@ class Titlebar: NSView {
       oscView.padding(.trailing(6), .top, .bottom(.oscBottomMargin)).size(height: 24)
 
       oscLeadingConstraint = oscView.leadingAnchor
-        .constraint(equalTo: oscContainer.leadingAnchor, constant: 6)
+        .constraint(equalTo: oscContainer.leadingAnchor, constant: 12)
       oscLeadingConstraint.isActive = true
 
       LayoutValue.titlebarHeight.use { [weak self] _ in self?.updateHeight() }
@@ -257,7 +279,9 @@ class Titlebar: NSView {
   func updateOnTopIcon() {
     let isOntop = mainWindow.isOntop
     onTopButton.isHidden = Preference.bool(for: .alwaysShowOnTopIcon) ? false : !isOntop
-    onTopButton.image = isOntop ? .sf("pin.fill") : .sf("pin")
+    onTopButton.image = isOntop ?
+      .sf("pin.fill", withConfiguration: accessoryIconConfig) :
+      .sf("pin", withConfiguration: accessoryIconConfig)
   }
 
   func updateRemoveBlackBarButton() {
@@ -268,14 +292,19 @@ class Titlebar: NSView {
   func updateTitle() {
     guard let titleTextField,
           let docIcon,
-          let sysTitle = mainWindow.titleTextField else { return }
+          let window = mainWindow.window else { return }
 
-    titleTextField.stringValue = sysTitle.stringValue
-    if let fileName = mainWindow.window?.representedFilename {
-      docIcon.image = NSWorkspace.shared.icon(forFile: fileName)
+    let info = mainWindow.player.info
+    titleTextField.stringValue = if info.isNetworkResource {
+      mainWindow.player.getMediaTitle()
+    } else if let url = info.currentURL {
+      FileManager.default.displayName(atPath: url.path)
     } else {
-      docIcon.image = nil
+      ""
     }
+
+    let filename = window.representedFilename
+    docIcon.image = filename.isEmpty ? nil : NSWorkspace.shared.icon(forFile: filename)
   }
 
   func setLeadingConstraint(_ constant: CGFloat, animated: Bool = true) {
@@ -283,10 +312,12 @@ class Titlebar: NSView {
       titleLeadingConstraint.animator().constant = constant == 0 ? 0 : constant + 8
       oscLeadingConstraint.animator().constant = constant + 6
       backgroundLeadingConstraint.animator().constant = constant
+      titleCenterConstraint?.animator().constant = constant / 2
     } else {
       titleLeadingConstraint.constant = constant == 0 ? 0 : constant + 8
       oscLeadingConstraint.constant = constant + 6
       backgroundLeadingConstraint.constant = constant
+      titleCenterConstraint?.constant = constant / 2
     }
   }
 
@@ -306,13 +337,20 @@ class Titlebar: NSView {
     // before hit-testing.
     let point = titlebarContainer.convert(event.locationInWindow, from: nil)
 
-    guard docIcon.frame.contains(point) || titleTextField.frame.contains(point) else {
-      super.rightMouseDown(with: event)
-      return
+    if docIcon.frame.contains(point) || titleTextField.frame.contains(point) {
+      showPathMenu()
     }
-
-    showPathMenu()
   }
+
+  override func mouseDown(with event: NSEvent) {
+    let point = titlebarContainer.convert(event.locationInWindow, from: nil)
+
+    if docIcon.frame.contains(point) && event.modifierFlags.contains(.command) {
+      showPathMenu()
+    }
+  }
+
+  override func rightMouseUp(with event: NSEvent) {}
 
   private func showPathMenu() {
     guard let filename = mainWindow.window?.representedFilename else { return }
@@ -333,14 +371,20 @@ class Titlebar: NSView {
       current = parent
     }
 
-    for pathURL in components {
+    for (index, pathURL) in components.enumerated() {
       let item = NSMenuItem()
       item.title = FileManager.default.displayName(atPath: pathURL.path)
       item.image = NSWorkspace.shared.icon(forFile: pathURL.path)
       item.image?.size = NSSize(width: 16, height: 16)
-      item.representedObject = pathURL
-      item.target = self
-      item.action = #selector(revealInFinder(_:))
+      if #available(macOS 27.0, *) {
+        item.preferredImageVisibility = .visible
+      }
+      // Choosing a folder reveals the next path component in it; the document itself does nothing.
+      if index > 0 {
+        item.representedObject = components[index - 1]
+        item.target = self
+        item.action = #selector(revealInFinder(_:))
+      }
       menu.addItem(item)
     }
 
@@ -349,7 +393,7 @@ class Titlebar: NSView {
 
   @objc private func revealInFinder(_ sender: NSMenuItem) {
     guard let url = sender.representedObject as? URL else { return }
-    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: url.path)
+    NSWorkspace.shared.activateFileViewerSelecting([url])
   }
 
   private func updateShadow() {

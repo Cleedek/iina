@@ -6,11 +6,6 @@
 //  Copyright © 2026 lhc. All rights reserved.
 //
 
-fileprivate extension NSUserInterfaceItemIdentifier {
-//  static let selected = NSUserInterfaceItemIdentifier("selected")
-//  static let trackName = NSUserInterfaceItemIdentifier("trackName")
-}
-
 class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
   private static let noneRowHeight: CGFloat = 32
   private static let trackRowHeight: CGFloat = 44
@@ -49,8 +44,14 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     drawsBackground = false
     wantsLayer = true
     layer?.cornerRadius = 8
+    // Upstream lets the selector be resized by dragging (the audio pane's split view). Cleedek's
+    // subtitle panes instead set a fixed number of visible rows with `setVisibleTrackRows`.
+    heightAnchor.constraint(greaterThanOrEqualToConstant: Self.height(forVisibleTrackRows: 1)).isActive = true
+    heightAnchor.constraint(lessThanOrEqualToConstant: Self.height(forVisibleTrackRows: 10)).isActive = true
+    let initialHeight = heightAnchor.constraint(equalToConstant: Self.height(forVisibleTrackRows: 3))
+    initialHeight.priority = .init(200)
+    initialHeight.isActive = true
     selectorHeightConstraint = heightAnchor.constraint(equalToConstant: Self.height(forVisibleTrackRows: 3))
-    selectorHeightConstraint.isActive = true
 
     player.observe(.iinaTracklistChanged) { [weak self] _ in
       self?.tableView.reloadData()
@@ -76,6 +77,7 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
 
   func setVisibleTrackRows(_ count: Int) {
     selectorHeightConstraint.constant = Self.height(forVisibleTrackRows: count.clamped(to: 1...10))
+    selectorHeightConstraint.isActive = true
     superview?.layoutSubtreeIfNeeded()
   }
 
@@ -93,8 +95,11 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     let columnID = column.identifier
     let identifier = NSUserInterfaceItemIdentifier("\(columnID.rawValue)Cell")
 
-    let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? CellView
-      ?? makeCell(identifier: identifier, columnID: columnID)
+    let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? CellView ?? {
+      let cell = CellView()
+      cell.identifier = identifier
+      return cell
+    }()
     let isChosen = track == selectedTrack
     switch columnID {
     case .trackName:
@@ -363,5 +368,25 @@ class TrackSelector: NSScrollView, NSTableViewDelegate, NSTableViewDataSource {
     required init?(coder: NSCoder) {
       fatalError("init(coder:) has not been implemented")
     }
+  }
+}
+
+class ColoredView: NSView {
+  let color: NSColor
+  let cornerRadius: CGFloat
+
+  init(color: NSColor, cornerRadius: CGFloat = 0) {
+    self.color = color
+    self.cornerRadius = cornerRadius
+    super.init(frame: .zero)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    color.setFill()
+    NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
   }
 }

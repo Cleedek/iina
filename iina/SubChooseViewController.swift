@@ -8,15 +8,13 @@
 
 import Cocoa
 
-class SubChooseViewController: NSViewController {
-  override var nibName: NSNib.Name {
-    return NSNib.Name("SubChooseViewController")
-  }
+fileprivate let ui = UIHelper(scope: "osd.sub_choose")
+fileprivate let subCellIdentifier = NSUserInterfaceItemIdentifier("SubCell")
 
-  @IBOutlet weak var tableView: NSTableView!
-  @IBOutlet weak var downloadBtn: NSButton!
-  @IBOutlet weak var cancelBtn: NSButton!
-  @IBOutlet weak var instructionLabel: NSTextField!
+class SubChooseViewController: NSViewController {
+  let tableView = NSTableView()
+  private var downloadBtn: NSButton!
+  private var cancelBtn: NSButton!
 
   var subtitles: [OnlineSubtitle] = [] {
     didSet {
@@ -95,8 +93,56 @@ class SubChooseViewController: NSViewController {
     case downloads = 3
   }
 
+  override func loadView() {
+    let view = NSView()
+    view.translatesAutoresizingMaskIntoConstraints = false
+    self.view = view
+
+    let column = NSTableColumn()
+    column.width = 468
+    column.minWidth = 40
+    column.maxWidth = 2000
+    column.resizingMask = [.autoresizingMask, .userResizingMask]
+    tableView.addTableColumn(column)
+    tableView.headerView = nil
+    tableView.style = .fullWidth
+    tableView.rowHeight = 50
+    tableView.intercellSpacing = NSSize(width: 3, height: 2)
+    tableView.backgroundColor = NSColor(white: 1, alpha: 0.05)
+    tableView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+    tableView.allowsColumnReordering = false
+    tableView.allowsTypeSelect = false
+    tableView.allowsMultipleSelection = true
+
+    let scrollView = NSScrollView()
+    scrollView.documentView = tableView
+    scrollView.borderType = .noBorder
+    scrollView.drawsBackground = false
+    scrollView.hasVerticalScroller = true
+    scrollView.autohidesScrollers = true
+    scrollView.horizontalScrollElasticity = .none
+    scrollView.verticalScrollElasticity = .none
+    view.addSubview(scrollView)
+
+    cancelBtn = ui.button("cancel", target: self, action: #selector(cancelBtnAction(_:)))
+    cancelBtn.keyEquivalent = "\u{1b}"
+    downloadBtn = ui.button("download", target: self, action: #selector(downloadBtnAction(_:)))
+    downloadBtn.isEnabled = false
+    for btn in [cancelBtn!, downloadBtn!] {
+      btn.isBordered = false
+      btn.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+      view.addSubview(btn)
+    }
+
+    let widthConstraint = view.widthAnchor.constraint(equalToConstant: 600)
+    widthConstraint.priority = .init(499)
+    widthConstraint.isActive = true
+  }
+
   override func viewDidLoad() {
-    // 1. Basic Setup (Allow IINA to manage view frame for windowed mode compatibility)
+    super.viewDidLoad()
+
+    // 1. Basic Setup
     tableView.delegate = self
     tableView.dataSource = self
     tableView.target = self
@@ -129,17 +175,6 @@ class SubChooseViewController: NSViewController {
     sortMenu.translatesAutoresizingMaskIntoConstraints = false
     sortMenu.action = #selector(sortMenuAction(_:))
     view.addSubview(sortMenu)
-
-    // 3. Deactivate conflicting XIB constraints
-    let repositioningViews: Set<NSView> = Set([instructionLabel, tableView.enclosingScrollView, downloadBtn, cancelBtn].compactMap { $0 })
-    view.constraints.forEach { constraint in
-      if let first = constraint.firstItem as? NSView, repositioningViews.contains(first) {
-        constraint.isActive = false
-      }
-      if let second = constraint.secondItem as? NSView, repositioningViews.contains(second) {
-        constraint.isActive = false
-      }
-    }
 
     // 4. Create Language Filter (Chips)
     languageFilter = LanguageFilterSegmentedControl()
@@ -192,7 +227,6 @@ class SubChooseViewController: NSViewController {
     // 6. Layout
     downloadBtn.translatesAutoresizingMaskIntoConstraints = false
     cancelBtn.translatesAutoresizingMaskIntoConstraints = false
-    instructionLabel.isHidden = true
     downloadBtn.isBordered = cancelBtn.isBordered
 
     NSLayoutConstraint.activate([
@@ -409,7 +443,6 @@ class SubChooseViewController: NSViewController {
     filteredSubtitles = list
     tableView.reloadData()
     
-    // Do not update instructionLabel.stringValue to avoid duplicate info
   }
 
   @IBAction func downloadBtnAction(_ sender: Any) {
@@ -438,10 +471,11 @@ extension SubChooseViewController: NSTableViewDelegate, NSTableViewDataSource {
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    let sub = filteredSubtitles[row]
-    let cell = tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "SubCell"), owner: self) as? NSTableCellView
-    let (name, left, right) = sub.getDescription()
-    cell?.objectValue = ["name": name, "left": left, "right": right]
+    let cell = tableView.makeView(withIdentifier: subCellIdentifier, owner: self) as? SubCellView ?? SubCellView()
+    let (name, left, right) = filteredSubtitles[row].getDescription()
+    cell.textField?.stringValue = name
+    cell.leftLabel.stringValue = left
+    cell.rightLabel.stringValue = right
     return cell
   }
 
@@ -526,5 +560,42 @@ private final class LanguageFilterSegmentedCell: NSSegmentedCell {
   override func drawSegment(_ segment: Int, inFrame frame: NSRect, with controlView: NSView) {
     (controlView as? LanguageFilterSegmentedControl)?.renderedSegmentFrames[segment] = frame
     super.drawSegment(segment, inFrame: frame, with: controlView)
+  }
+}
+
+
+fileprivate class SubCellView: NSTableCellView {
+  let leftLabel = NSTextField(labelWithString: "")
+  let rightLabel = NSTextField(labelWithString: "")
+
+  init() {
+    super.init(frame: .zero)
+    identifier = subCellIdentifier
+
+    for label in [leftLabel, rightLabel] {
+      label.translatesAutoresizingMaskIntoConstraints = false
+      label.controlSize = .small
+      label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+      label.textColor = .secondaryLabelColor
+      label.allowsExpansionToolTips = true
+      label.setContentHuggingPriority(.init(251), for: .horizontal)
+      addSubview(label)
+    }
+    leftLabel.padding(.top(8), .leading(8))
+    rightLabel.padding(.trailing(8)).alignBaseline(with: leftLabel)
+    rightLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leftLabel.trailingAnchor, constant: 8).isActive = true
+
+    let nameLabel = NSTextField(labelWithString: "")
+    nameLabel.translatesAutoresizingMaskIntoConstraints = false
+    nameLabel.lineBreakMode = .byTruncatingTail
+    nameLabel.allowsExpansionToolTips = true
+    nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    addSubview(nameLabel)
+    nameLabel.padding(.horizontal(8), .bottom(8)).spacing(.top(4), to: leftLabel)
+    textField = nameLabel
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
   }
 }

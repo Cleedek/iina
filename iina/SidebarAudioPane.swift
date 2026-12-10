@@ -16,18 +16,21 @@ class SidebarAudioPane: SidebarScrollView {
   init(player: PlayerCore) {
     self.player = player
     super.init(frame: .zero)
+    verticalScroller?.controlSize = .mini
 
     drawsBackground = false
 
+    let split = SidebarSplitView()
     let stack = ui.vStack(spacing: .sidebarStackViewSpacing)
 
-    stack.addArrangedSubview(Container(TrackSelector(
+    split.addArrangedSubview(Container(TrackSelector(
       .audio,
       player: player,
       observedKeys: [.iinaAIDChanged]
     )) {
       $0.padding(.horizontal, .vertical)
     })
+    split.addArrangedSubview(stack)
 
     let loadExternalAudioBtn = ui.button(
       "sidebar.load_external_audio",
@@ -48,8 +51,9 @@ class SidebarAudioPane: SidebarScrollView {
       $0.padding(.all(.sidebarContainerPadding))
     })
 
-    documentView!.addSubview(stack)
-    stack.padding(.horizontal(.sidebarMargin), .top(4), .bottom(.sidebarMargin))
+    documentView!.addSubview(split)
+    split.padding(.horizontal(.sidebarMargin), from: self)
+    split.padding(.top(4), .bottom(.sidebarMargin))
   }
 
   @objc private func loadExternalAudioAction(_ sender: NSButton) {
@@ -73,7 +77,8 @@ class SidebarAudioPane: SidebarScrollView {
 
 fileprivate class AudioDelayView: SidebarSliderView {
   override var titleImage: NSImage? {
-    .sf("clock.arrow.trianglehead.counterclockwise.rotate.90", "clock.arrow.circlepath")
+    .sf("clock.arrow.trianglehead.counterclockwise.rotate.90", "clock.arrow.circlepath",
+        withConfiguration: .sidebarIconConfig)
   }
   override var titleKey: String { "sidebar.delay" }
   override var tickMarkLabels: [String] {
@@ -193,7 +198,7 @@ fileprivate class EqualizerView: NSView, NSMenuDelegate {
 
     let labelStack = ui.hStack(
       spacing: 8,
-      ui.image("slider.vertical.3", size: 16),
+      ui.image("slider.vertical.3", size: 16, config: .sidebarIconConfig),
       ui.label("sidebar.eq", font: .boldSystemFont(ofSize: 12)),
       ui.flexibleSpace(),
     )
@@ -261,6 +266,7 @@ fileprivate class EqualizerView: NSView, NSMenuDelegate {
     addSubview(container)
     container.padding(.all)
 
+    update()
     player.observe(.iinaAFChanged) { [unowned self] _ in
       update()
     }
