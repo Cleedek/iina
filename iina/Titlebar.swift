@@ -249,8 +249,9 @@ class Titlebar: NSView {
   private func updateHeight() {
     let titleHeight = hasOSC && isInFullScreen ? 0 : LayoutValue.titlebarHeight.get()
     let oscHeight = hasOSC ? 24 + LayoutValue.oscBottomMargin.get() : 0
-    let fullScreenTopInset: CGFloat = isInFullScreen && hasOSC ? 8 : 0
-    heightConstraint.constant = titleHeight + oscHeight + fullScreenTopInset
+    // Include the top inset in every mode: in full screen without the OSC the titlebar is moved off
+    // screen but still laid out, and leaving the inset out makes its constraints unsatisfiable.
+    heightConstraint.constant = topConstraint.constant + titleHeight + oscHeight
   }
 
   func updateOnTopIcon() {
