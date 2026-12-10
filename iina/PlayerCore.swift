@@ -2420,7 +2420,7 @@ class PlayerCore: NSObject {
   func autoSelectSubTracks() {
     let preferredLangs = Preference.string(for: .subLang)?
       .split(separator: ",")
-      .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
+      .map { Self.canonicalLanguage($0.trimmingCharacters(in: .whitespaces)) } ?? []
     // mpv knows no language for subtitle files IINA loads, so take it from the file name
     // ("Movie.vi.srt" is "vi").
     func lang(_ track: MPVTrack) -> String? {
@@ -2430,7 +2430,8 @@ class PlayerCore: NSObject {
       return code.isEmpty ? nil : code
     }
     func langRank(_ track: MPVTrack) -> Int {
-      preferredLangs.firstIndex(of: lang(track) ?? "") ?? Int.max
+      guard let lang = lang(track) else { return Int.max }
+      return preferredLangs.firstIndex(of: Self.canonicalLanguage(lang)) ?? Int.max
     }
 
     let sortedTracks: [MPVTrack] = info.$subTracks.withLock { tracks in
@@ -2460,6 +2461,22 @@ class PlayerCore: NSObject {
       mpv.setInt(MPVOption.Subtitles.secondarySid, 0)
     }
     getSelectedTracks()
+  }
+
+  /// Country codes often used in subtitle file names in place of the language code ("Movie.vn.srt").
+  /// None of them is an ISO 639 language code, so mapping them can't hide a real language.
+  private static let languageCodeAliases = [
+    "vn": "vi", "cz": "cs", "jp": "ja", "cn": "zh", "gr": "el", "ua": "uk", "dk": "da",
+  ]
+
+  /// One spelling per language so "vi", "vie", "vn" and "Vietnamese" all compare equal: the English
+  /// language name from ISO639.strings, or the lowercased input when the code is unknown.
+  static func canonicalLanguage(_ code: String) -> String {
+    let lowercased = code.lowercased()
+    let aliased = languageCodeAliases[lowercased] ?? lowercased
+    guard let names = ISO639Helper.dictionary[aliased],
+          let name = names.split(separator: ";").first else { return aliased }
+    return name.trimmingCharacters(in: .whitespaces).lowercased()
   }
 
   func refreshEdrMode() {
