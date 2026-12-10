@@ -404,6 +404,14 @@ fileprivate class SubPositionDelayView: NSView {
 
     self.delayView = SubDelayView(player: player)
 
+    let swapButton = NSButton(
+      image: NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: nil)!,
+      target: self, action: #selector(swapAction)
+    )
+    swapButton.bezelStyle = .smallSquare
+    swapButton.isBordered = false
+    swapButton.toolTip = Constants.String.swapSubPositions
+
     let stack = ui.vStack(
       spacing: .sidebarItemSpacing,
       wantsToGrow: true,
@@ -415,6 +423,7 @@ fileprivate class SubPositionDelayView: NSView {
         ui.image("arrow.up.and.down", size: 16),
         ui.label("sidebar.position", font: .boldSystemFont(ofSize: 12)),
         ui.flexibleSpace(),
+        swapButton,
       ),
       positionSlider,
     )
@@ -441,6 +450,10 @@ fileprivate class SubPositionDelayView: NSView {
   @objc private func switchAction(_ sender: AnyObject) {
     isPrimary = primarySwitch.selectedSegment == 0
     update()
+  }
+
+  @objc private func swapAction(_ sender: AnyObject) {
+    player.swapSubPositions()
   }
 
   @objc private func positionAction(_ sender: AnyObject) {

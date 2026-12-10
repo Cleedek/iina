@@ -126,6 +126,13 @@ class SettingsPageSubtitles: SettingsPage {
 
       SettingsList {
         SettingsItem.Switch()
+          .image(name: ["rectangle.topthird.inset.filled", "rectangle.split.1x2"])
+          .bindTo(.subKeepSinglePosition)
+          .hasDescription()
+      }
+
+      SettingsList {
+        SettingsItem.Switch()
           .image(name: ["arrow.up.left.and.arrow.down.right.rectangle", "arrow.up.backward.and.arrow.down.forward"])
           .bindTo(.subScaleWithWindow)
       }

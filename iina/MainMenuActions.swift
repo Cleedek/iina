@@ -359,6 +359,10 @@ extension MainMenuActionHandler {
     player.toggleSecondSubVisibility()
   }
 
+  @objc func menuSwapSubPositions(_ sender: NSMenuItem) {
+    player.swapSubPositions()
+  }
+
   @objc func menuChangeSubDelay(_ sender: NSMenuItem) {
     if let delayDelta = sender.representedObject as? Double {
       let newDelay = player.info.subDelay + delayDelta

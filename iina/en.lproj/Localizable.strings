@@ -194,6 +194,7 @@
 "menu.sub_show" = "Show Subtitles";
 "menu.sub_second_hide" = "Hide Secondary Subtitles";
 "menu.sub_second_show" = "Show Secondary Subtitles";
+"menu.sub_swap_positions" = "Swap Subtitle Positions";
 "menu.fullscreen" = "Enter Full Screen";
 "menu.exit_fullscreen" = "Exit Full Screen";
 "menu.pip" = "Enter Picture-in-Picture";

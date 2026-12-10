@@ -450,14 +450,24 @@ class MPVController: NSObject {
                                    Preference.string(for: .defaultEncoding), verboseIfDefault: true))
     player.info.subEncoding = Preference.string(for: .defaultEncoding)
 
-    let subOverrideHandler: OptionObserverInfo.Transformer = { key in
-      String(describing: Preference.enum(for: key) as Preference.SubOverrideLevel)
+    // "Keep subtitles in one place" forces `strip`: it is the only override level that makes mpv
+    // ignore inline position tags such as `{\an8}`, which otherwise make lines jump to the other
+    // edge of the screen and collide with the second subtitle track.
+    func subOverrideHandler(_ levelKey: Preference.Key) -> OptionObserverInfo.Transformer {
+      return { _ in
+        if Preference.bool(for: .subKeepSinglePosition) {
+          return String(describing: Preference.SubOverrideLevel.strip)
+        }
+        return String(describing: Preference.enum(for: levelKey) as Preference.SubOverrideLevel)
+      }
     }
-    setUserOption(PK.subOverrideLevel, type: .other, forName: MPVOption.Subtitles.subAssOverride,
-                  verboseIfDefault: true, transformer: subOverrideHandler)
-    setUserOption(PK.secondarySubOverrideLevel, type: .other,
-                  forName: MPVOption.Subtitles.secondarySubAssOverride, verboseIfDefault: true,
-                  transformer: subOverrideHandler)
+    for (levelKey, option) in [(PK.subOverrideLevel, MPVOption.Subtitles.subAssOverride),
+                               (PK.secondarySubOverrideLevel, MPVOption.Subtitles.secondarySubAssOverride)] {
+      setUserOption(levelKey, type: .other, forName: option, verboseIfDefault: true,
+                    transformer: subOverrideHandler(levelKey))
+      setUserOption(PK.subKeepSinglePosition, type: .other, forName: option, verboseIfDefault: true,
+                    transformer: subOverrideHandler(levelKey))
+    }
 
     setUserOption(PK.subTextFont, type: .string, forName: MPVOption.Subtitles.subFont,
                   verboseIfDefault: true)
@@ -653,6 +663,17 @@ class MPVController: NSObject {
          !watchLaterOptions.contains(MPVOption.Subtitles.secondarySubPos) {
         log("Adding \(MPVOption.Subtitles.secondarySubPos) to \(MPVOption.WatchLater.watchLaterOptions)")
         watchLaterOptions += "," + MPVOption.Subtitles.secondarySubPos
+        needsUpdate = true
+      }
+      // The ASS override level is a global IINA setting (and "Keep subtitles in one place" depends
+      // on it), so don't let a per-file value saved in a watch later file replace it.
+      let overrideOptions: Set = [MPVOption.Subtitles.subAssOverride,
+                                  MPVOption.Subtitles.secondarySubAssOverride]
+      let filteredOptions = watchLaterOptions.components(separatedBy: ",")
+        .filter { !overrideOptions.contains($0) }.joined(separator: ",")
+      if filteredOptions != watchLaterOptions {
+        log("Removing ASS override options from \(MPVOption.WatchLater.watchLaterOptions)")
+        watchLaterOptions = filteredOptions
         needsUpdate = true
       }
       if needsUpdate {
@@ -1712,8 +1733,9 @@ class MPVController: NSObject {
     }
 
     if sync {
-      UserDefaults.standard.addObserver(self, forKeyPath: keyRawValue, options: [.new, .old], context: nil)
+      // One KVO registration per key: a key can drive several mpv options, and removal happens once.
       if optionObservers[keyRawValue] == nil {
+        UserDefaults.standard.addObserver(self, forKeyPath: keyRawValue, options: [.new, .old], context: nil)
         optionObservers[keyRawValue] = []
       }
       optionObservers[keyRawValue]!.append(OptionObserverInfo(key, name, type, transformer))

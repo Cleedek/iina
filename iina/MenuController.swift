@@ -380,6 +380,12 @@ class MenuController: NSObject, NSMenuDelegate {
     subTrackMenu.delegate = self
     hideSubtitles.action = #selector(MainMenuActionHandler.menuToggleSubVisibility(_:))
     hideSecondSubtitles.action = #selector(MainMenuActionHandler.menuToggleSecondSubVisibility(_:))
+    if let menu = hideSecondSubtitles.menu {
+      let swapPositions = NSMenuItem(title: Constants.String.swapSubPositions,
+                                     action: #selector(MainMenuActionHandler.menuSwapSubPositions(_:)),
+                                     keyEquivalent: "")
+      menu.insertItem(swapPositions, at: menu.index(of: hideSecondSubtitles) + 1)
+    }
     secondSubTrackMenu.delegate = self
 
     findOnlineSub.action = #selector(MainMenuActionHandler.menuFindOnlineSub(_:))

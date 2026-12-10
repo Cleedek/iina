@@ -244,6 +244,8 @@ struct Preference {
     static let subMarginY = Key("subMarginY")
     static let subPos = Key("subPos")
     static let secondarySubPos = Key("secondarySubPos")
+    /// Keep each subtitle track in its own fixed place, ignoring position tags such as `{\an8}`.
+    static let subKeepSinglePosition = Key("subKeepSinglePosition")
     static let subScale = Key("subScale")
     static let subLang = Key("subLang")
     static let onlineSubLanguageFilter = Key("onlineSubLanguageFilter")
@@ -1153,6 +1155,7 @@ struct Preference {
     .subMarginY: Float(22),
     .subPos: Float(100),
     .secondarySubPos: Float(100),
+    .subKeepSinglePosition: true,
     .subScale: Float(1),
     .subLang: "",
     .onlineSubLanguageFilter: "All",

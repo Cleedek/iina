@@ -1921,6 +1921,14 @@ class PlayerCore: NSObject {
     mpv.setInt(option, pos, level: .verbose)
   }
 
+  /// Swap where the primary and secondary subtitles are drawn (for example bottom/top becomes top/bottom).
+  func swapSubPositions() {
+    let primaryPos = Int(mpv.getInt(MPVOption.Subtitles.subPos))
+    let secondaryPos = Int(mpv.getInt(MPVOption.Subtitles.secondarySubPos))
+    setSubPos(secondaryPos, forPrimary: true)
+    setSubPos(primaryPos, forPrimary: false)
+  }
+
   func setSubTextColor(_ colorString: String) {
     Preference.set(colorString, for: .subTextColorString)
     mpv.setString("options/" + MPVOption.Subtitles.subColor, colorString)
@@ -2092,9 +2100,13 @@ class PlayerCore: NSObject {
             try checkTicket(currentTicket)
             loadExternalSubFile(sub)
           }
-          // set sub to the first one
+          // Pick primary and hidden secondary tracks now that the folder's subtitles are loaded.
           try checkTicket(currentTicket)
-          setTrack(1, forType: .sub)
+          DispatchQueue.main.async { [self] in
+            guard info.state.active, currentTicket == backgroundQueueTicket else { return }
+            getTrackInfo()
+            autoSelectSubTracks()
+          }
         }
         autoSearchOnlineSub()
       } catch TicketExpiredError.ticketExpired {
@@ -2132,6 +2144,13 @@ class PlayerCore: NSObject {
     log("File loaded")
 
     info.state = .loaded
+
+    // A resumed file may restore an older ASS override level from its watch later file, which would
+    // let subtitle lines jump between the top and bottom again.
+    if Preference.bool(for: .subKeepSinglePosition) {
+      mpv.setString(MPVOption.Subtitles.subAssOverride, "strip")
+      mpv.setString(MPVOption.Subtitles.secondarySubAssOverride, "strip")
+    }
 
     // Must force drawing to cover the case where this player was previously used to play a video
     // and is now playing an audio file without an album cover and without using music mode.
@@ -2378,35 +2397,8 @@ class PlayerCore: NSObject {
     // We can't put this in MPV_EVENT_VIDEO_RECONFIG because it can be emitted with the old video's size
     // after switching to a new video.
     // We should keep these flags until a MPV_EVENT_VIDEO_RECONFIG with the new video's size.
-    // Auto-select subtitle tracks on first opening. A single track is selected as the primary;
-    // multiple tracks use the best language match as primary and the next match as a hidden secondary.
-    if info.justOpenedFile && !info.subTracks.isEmpty {
-      let preferredLangs = Preference.string(for: .subLang)?
-        .split(separator: ",")
-        .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
-
-      let sortedTracks: [MPVTrack] = info.$subTracks.withLock { tracks in
-        tracks.filter { $0.id != 0 }.sorted { first, second in
-          let firstLanguage = first.lang?.lowercased() ?? ""
-          let secondLanguage = second.lang?.lowercased() ?? ""
-          let firstIndex = preferredLangs.firstIndex(of: firstLanguage) ?? Int.max
-          let secondIndex = preferredLangs.firstIndex(of: secondLanguage) ?? Int.max
-          if firstIndex != secondIndex { return firstIndex < secondIndex }
-          if first.isDefault != second.isDefault { return first.isDefault }
-          return first.id < second.id
-        }
-      }
-
-      if let primaryTrack = sortedTracks.first {
-        mpv.setInt(MPVOption.TrackSelection.sid, primaryTrack.id)
-        if sortedTracks.count > 1 {
-          mpv.setInt(MPVOption.Subtitles.secondarySid, sortedTracks[1].id)
-          mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, false)
-        } else {
-          mpv.setInt(MPVOption.Subtitles.secondarySid, 0)
-        }
-        getSelectedTracks()
-      }
+    if info.justOpenedFile {
+      autoSelectSubTracks()
     }
 
     info.justOpenedFile = false
@@ -2415,6 +2407,59 @@ class PlayerCore: NSObject {
     NowPlayingInfoManager.shared.updateInfo()
 
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.info.disableOSDForFileLoading = false }
+  }
+
+  /// Pick subtitle tracks for a newly opened file.
+  ///
+  /// The best match for the preferred languages becomes the primary track. Only when exactly two
+  /// subtitle files are loaded from the video's folder does the other one become a hidden secondary
+  /// track, ready to be shown with one click.
+  ///
+  /// Runs when playback starts and again once the background search has loaded subtitle files from
+  /// the folder, because that search can finish after playback has started.
+  func autoSelectSubTracks() {
+    let preferredLangs = Preference.string(for: .subLang)?
+      .split(separator: ",")
+      .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
+    // mpv knows no language for subtitle files IINA loads, so take it from the file name
+    // ("Movie.vi.srt" is "vi").
+    func lang(_ track: MPVTrack) -> String? {
+      if let lang = track.lang, !lang.isEmpty { return lang.lowercased() }
+      guard let path = track.externalFilename else { return nil }
+      let code = URL(fileURLWithPath: path).deletingPathExtension().pathExtension.lowercased()
+      return code.isEmpty ? nil : code
+    }
+    func langRank(_ track: MPVTrack) -> Int {
+      preferredLangs.firstIndex(of: lang(track) ?? "") ?? Int.max
+    }
+
+    let sortedTracks: [MPVTrack] = info.$subTracks.withLock { tracks in
+      tracks.filter { $0.id != 0 }.sorted { first, second in
+        let firstRank = langRank(first), secondRank = langRank(second)
+        if firstRank != secondRank { return firstRank < secondRank }
+        if first.isExternal != second.isExternal { return first.isExternal }
+        if first.isDefault != second.isDefault { return first.isDefault }
+        return first.id < second.id
+      }
+    }
+    // Exactly two subtitle files next to the video is a deliberate dual subtitle setup: the one in
+    // the more preferred language is primary, the other a hidden secondary. Anything else only
+    // picks a primary track.
+    let externalTracks = sortedTracks.filter { $0.isExternal }
+    let isDualSetup = externalTracks.count == 2
+    guard let primaryTrack = isDualSetup ? externalTracks.first : sortedTracks.first else { return }
+    let secondaryTrack = isDualSetup ? externalTracks.last : nil
+    log("Auto-selecting subtitles: primary \(primaryTrack.id) (\(lang(primaryTrack) ?? "?")), " +
+        "hidden secondary \(secondaryTrack.map { "\($0.id) (\(lang($0) ?? "?"))" } ?? "none")")
+
+    mpv.setInt(MPVOption.TrackSelection.sid, primaryTrack.id)
+    if let secondaryTrack {
+      mpv.setInt(MPVOption.Subtitles.secondarySid, secondaryTrack.id)
+      mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, false)
+    } else {
+      mpv.setInt(MPVOption.Subtitles.secondarySid, 0)
+    }
+    getSelectedTracks()
   }
 
   func refreshEdrMode() {
