@@ -211,6 +211,8 @@ class MiniPlayerWindowController: PlayerWindowController, NSPopoverDelegate {
       controlView.addSubview(button)
     }
 
+    // Cleedek: the white hover only suits the dark on-screen controller of the main window.
+    (playButton as? OSCButton)?.isHoverEnabled = false
     playButton.size(width: 28, height: 28)
     nextBtn.size(width: 28, height: 28)
     prevBtn.size(width: 28, height: 28)

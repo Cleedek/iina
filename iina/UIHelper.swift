@@ -9,7 +9,8 @@
 
 class UIHelper {
   static let shared = UIHelper()
-  static let neutralSelectionColor = NSColor(white: 0.96, alpha: 1)
+  /// Cleedek: colour of selected states, chosen in Settings > Interface > Accent Color.
+  static var accentSelectionColor: NSColor { AccentColorChoice.current.color }
 
   var table: String?
   var scope: String?
@@ -212,17 +213,56 @@ class UIHelper {
   }
 }
 
-/// The app's neutral segmented-control treatment. This is deliberately separate from `NSSwitch`,
-/// whose active state continues to use the system accent color.
-class NeutralSegmentedControl: NSSegmentedControl {
+/// Cleedek: the colour used for selected states. `neutral` is the original near-white Cleedek look,
+/// `system` follows the accent colour chosen in macOS System Settings, the rest are Apple's system colours.
+enum AccentColorChoice: String, CaseIterable {
+  case neutral, system, blue, purple, pink, red, orange, yellow, green
+
+  static var current: AccentColorChoice {
+    Preference.string(for: .accentColor).flatMap(AccentColorChoice.init(rawValue:)) ?? .neutral
+  }
+
+  var color: NSColor {
+    switch self {
+    case .neutral: return NSColor(white: 0.96, alpha: 1)
+    case .system: return .controlAccentColor
+    case .blue: return .systemBlue
+    case .purple: return .systemPurple
+    case .pink: return .systemPink
+    case .red: return .systemRed
+    case .orange: return .systemOrange
+    case .yellow: return .systemYellow
+    case .green: return .systemGreen
+    }
+  }
+
+  var title: String {
+    NSLocalizedString("accent_color.\(rawValue)", comment: rawValue.capitalized)
+  }
+}
+
+/// The app's segmented-control treatment: the selected segment uses the accent colour chosen in
+/// Settings (near-white by default). This is deliberately separate from `NSSwitch`, whose active
+/// state continues to use the system accent color.
+class AccentSegmentedControl: NSSegmentedControl {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
-    selectedSegmentBezelColor = UIHelper.neutralSelectionColor
+    observeAccentColor()
   }
 
   required init?(coder: NSCoder) {
     super.init(coder: coder)
-    selectedSegmentBezelColor = UIHelper.neutralSelectionColor
+    observeAccentColor()
+  }
+
+  private func observeAccentColor() {
+    applyAccentColor()
+    NotificationCenter.default.addObserver(self, selector: #selector(applyAccentColor),
+                                           name: .iinaAccentColorChanged, object: nil)
+  }
+
+  @objc private func applyAccentColor() {
+    selectedSegmentBezelColor = UIHelper.accentSelectionColor
   }
 }
 

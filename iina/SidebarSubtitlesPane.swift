@@ -24,6 +24,13 @@ class SidebarSubtitlesPane: SidebarScrollView {
     // their headers) instead of upstream's draggable split view.
     let split = ui.vStack(spacing: .sidebarStackViewSpacing)
 
+    // Cleedek: saved subtitle looks, above the track lists.
+    let presetView = Container(SubPresetView()) {
+      $0.padding(.all(.sidebarContainerPadding))
+    }
+    split.addArrangedSubview(presetView)
+    presetView.widthAnchor.constraint(equalTo: split.widthAnchor).isActive = true
+
     let primaryTrackSelector = TrackSelector(
       .sub,
       player: player,
@@ -257,7 +264,7 @@ fileprivate class LoadSubtitleView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    let loadSubSegment = NeutralSegmentedControl(
+    let loadSubSegment = AccentSegmentedControl(
       labels: [NSLocalizedString("sidebar.load_subtitle", comment: ""), ""],
       trackingMode: .momentary,
       target: self,
@@ -397,7 +404,7 @@ fileprivate class SubPositionScaleDelayView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    self.primarySwitch = NeutralSegmentedControl()
+    self.primarySwitch = AccentSegmentedControl()
     primarySwitch.controlSize = .small
     primarySwitch.segmentCount = 2
     primarySwitch.setLabel(NSLocalizedString("sidebar.primary", comment: ""), forSegment: 0)
@@ -629,6 +636,18 @@ fileprivate class SubStyleView: NSView {
     player.observe(.iinaSubFontChanged) { [unowned self] _ in
       update()
     }
+    // Cleedek: a subtitle preset changes the font, size and colours all at once.
+    presetObserver = NotificationCenter.default.addObserver(
+      forName: .iinaSubtitlePresetsChanged, object: nil, queue: .main) { [weak self] _ in
+      self?.update()
+      self?.updateTextStyle()
+    }
+  }
+
+  private var presetObserver: NSObjectProtocol?
+
+  deinit {
+    if let presetObserver { NotificationCenter.default.removeObserver(presetObserver) }
   }
 
   private func createColorWell(_ keyPath: ReferenceWritableKeyPath<SubStyleView, NSColorWell?>, tag: Int) -> NSColorWell {
@@ -735,4 +754,389 @@ fileprivate class SubStyleView: NSView {
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
   }
+}
+
+// MARK: - Subtitle presets (Cleedek)
+
+/// Named snapshots of the subtitle look: font, size, colours, outline, shadow and where each track
+/// is drawn. Applying a preset writes its values back to the settings, and the settings observers
+/// in `MPVController` pass them on to every open player.
+enum SubtitlePresets {
+  /// The settings a preset saves. Track choice and delay belong to the video, so they are left out.
+  static let keys: [Preference.Key] = [
+    .subTextFont, .subTextSize, .subTextColorString, .subBold, .subItalic, .subBlur, .subSpacing,
+    .subBorderSize, .subBorderColorString, .subShadowSize, .subShadowColorString, .subBorderStyle,
+    .subAlignX, .subAlignY, .subMarginX, .subMarginY, .subPos, .secondarySubPos, .subScale,
+    .subKeepSinglePosition, .subOverrideLevel, .secondarySubOverrideLevel,
+  ]
+
+  struct Preset {
+    var id: String
+    var name: String
+    var values: [String: Any]
+
+    var dictionary: [String: Any] { ["id": id, "name": name, "values": values] }
+
+    init(id: String = UUID().uuidString, name: String, values: [String: Any]) {
+      self.id = id
+      self.name = name
+      self.values = values
+    }
+
+    init?(_ dictionary: Any) {
+      guard let dictionary = dictionary as? [String: Any],
+            let id = dictionary["id"] as? String,
+            let name = dictionary["name"] as? String,
+            let values = dictionary["values"] as? [String: Any] else { return nil }
+      self.init(id: id, name: name, values: values)
+    }
+  }
+
+  /// The saved presets. The first time this is read, today's settings become the first preset, so
+  /// the setup someone already uses is never lost.
+  static var all: [Preset] {
+    get {
+      let stored = (Preference.array(for: .subtitlePresets) ?? []).compactMap(Preset.init)
+      if !stored.isEmpty { return stored }
+      let first = Preset(name: NSLocalizedString("sidebar.sub_preset.first_name", comment: "Dual Subtitles"),
+                         values: currentValues())
+      Preference.set([first.dictionary], for: .subtitlePresets)
+      Preference.set(first.id, for: .currentSubtitlePreset)
+      return [first]
+    }
+    set {
+      Preference.set(newValue.map(\.dictionary), for: .subtitlePresets)
+      NotificationCenter.default.post(name: .iinaSubtitlePresetsChanged, object: nil)
+    }
+  }
+
+  static var currentID: String? {
+    let id = Preference.string(for: .currentSubtitlePreset)
+    return id?.isEmpty == false ? id : nil
+  }
+
+  static func currentValues() -> [String: Any] {
+    var values: [String: Any] = [:]
+    for key in keys {
+      values[key.rawValue] = Preference.value(for: key)
+    }
+    return values
+  }
+
+  /// Whether the settings now differ from what `preset` saved.
+  static func isModified(_ preset: Preset) -> Bool {
+    let current = currentValues()
+    return keys.contains { key in
+      !sameValue(current[key.rawValue], preset.values[key.rawValue])
+    }
+  }
+
+  private static func sameValue(_ a: Any?, _ b: Any?) -> Bool {
+    // A preset saved before a key existed keeps today's value for it.
+    guard let b else { return true }
+    guard let a else { return false }
+    if let a = a as? NSNumber, let b = b as? NSNumber {
+      return abs(a.doubleValue - b.doubleValue) < 0.0001
+    }
+    return (a as? NSObject)?.isEqual(b) ?? false
+  }
+
+  static func apply(_ preset: Preset) {
+    for key in keys {
+      if let value = preset.values[key.rawValue] {
+        Preference.set(value, for: key)
+      }
+    }
+    Preference.set(preset.id, for: .currentSubtitlePreset)
+    NotificationCenter.default.post(name: .iinaSubtitlePresetsChanged, object: nil)
+  }
+
+  @discardableResult
+  static func saveCurrent(named name: String) -> Preset {
+    let preset = Preset(name: name, values: currentValues())
+    all.append(preset)
+    Preference.set(preset.id, for: .currentSubtitlePreset)
+    NotificationCenter.default.post(name: .iinaSubtitlePresetsChanged, object: nil)
+    return preset
+  }
+
+  static func updateWithCurrent(_ id: String) {
+    all = all.map { $0.id == id ? Preset(id: $0.id, name: $0.name, values: currentValues()) : $0 }
+  }
+
+  static func rename(_ id: String, to name: String) {
+    all = all.map { $0.id == id ? Preset(id: $0.id, name: name, values: $0.values) : $0 }
+  }
+
+  static func delete(_ id: String) {
+    if currentID == id {
+      Preference.set("", for: .currentSubtitlePreset)
+    }
+    all = all.filter { $0.id != id }
+  }
+}
+
+/// The preset list at the top of the Subtitles tab: tap a preset to apply it, save the current look
+/// as a new one, and update or revert a preset after changing the style below.
+fileprivate class SubPresetView: NSView {
+  private let rowsStack: NSStackView
+  private let changedRow: NSStackView
+  private var observers: [NSObjectProtocol] = []
+  private var refreshScheduled = false
+
+  init() {
+    rowsStack = ui.vStack(spacing: 2)
+    changedRow = ui.hStack(spacing: 6)
+    super.init(frame: .zero)
+    translatesAutoresizingMaskIntoConstraints = false
+
+    let addButton = NSButton(image: .sf("plus")!, target: self, action: #selector(saveAsAction))
+    addButton.bezelStyle = .smallSquare
+    addButton.isBordered = false
+    addButton.toolTip = NSLocalizedString("sidebar.sub_preset.save_as", comment: "")
+    addButton.setAccessibilityLabel(addButton.toolTip)
+
+    let header = ui.hStack(
+      spacing: 8,
+      ui.image("square.stack.3d.up.fill", size: 16, config: .sidebarIconConfig),
+      ui.label("sidebar.sub_presets", font: .boldSystemFont(ofSize: 12)),
+      ui.flexibleSpace(),
+      addButton,
+    )
+
+    let changedLabel = ui.label("sidebar.sub_preset.changed", isSmall: true, isSecondary: true)
+    let updateButton = NSButton(title: NSLocalizedString("sidebar.sub_preset.update", comment: ""),
+                                target: self, action: #selector(updateAction))
+    let revertButton = NSButton(title: NSLocalizedString("sidebar.sub_preset.revert", comment: ""),
+                                target: self, action: #selector(revertAction))
+    for button in [updateButton, revertButton] {
+      button.controlSize = .small
+      button.bezelStyle = .push
+    }
+    changedRow.setViews([changedLabel, ui.flexibleSpace(4), revertButton, updateButton], in: .leading)
+
+    let stack = ui.vStack(spacing: .sidebarItemSpacing, header, rowsStack, changedRow)
+    addSubview(stack)
+    stack.padding(.all)
+    rowsStack.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    changedRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+
+    let center = NotificationCenter.default
+    for name in [Notification.Name.iinaSubtitlePresetsChanged, .iinaAccentColorChanged, UserDefaults.didChangeNotification] {
+      observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.scheduleRefresh()
+      })
+    }
+    refresh()
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  deinit {
+    observers.forEach(NotificationCenter.default.removeObserver)
+  }
+
+  /// Settings change many times in a row while a preset is applied; redraw once afterwards.
+  private func scheduleRefresh() {
+    guard !refreshScheduled else { return }
+    refreshScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      self?.refreshScheduled = false
+      self?.refresh()
+    }
+  }
+
+  /// What the rows currently show, so unrelated settings changes don't rebuild them.
+  private var shownRows = ""
+
+  private func refresh() {
+    let presets = SubtitlePresets.all
+    let currentID = SubtitlePresets.currentID
+    let signature = presets.map { $0.id + $0.name }.joined(separator: "|") + "#" + (currentID ?? "") +
+      "#" + AccentColorChoice.current.rawValue
+    if signature != shownRows {
+      shownRows = signature
+      let rows = presets.map { preset in
+        SubPresetRow(preset: preset, isCurrent: preset.id == currentID, owner: self)
+      }
+      rowsStack.setViews(rows, in: .top)
+      rows.forEach { $0.widthAnchor.constraint(equalTo: rowsStack.widthAnchor).isActive = true }
+    }
+
+    let current = presets.first { $0.id == currentID }
+    changedRow.isHidden = !(current.map(SubtitlePresets.isModified) ?? false)
+  }
+
+  // MARK: Actions
+
+  func apply(_ preset: SubtitlePresets.Preset) {
+    SubtitlePresets.apply(preset)
+  }
+
+  @objc private func saveAsAction() {
+    let suggested = String(format: NSLocalizedString("sidebar.sub_preset.new_name", comment: "Preset %d"),
+                           SubtitlePresets.all.count + 1)
+    askForName(title: NSLocalizedString("sidebar.sub_preset.save_as", comment: ""), initial: suggested) { name in
+      SubtitlePresets.saveCurrent(named: name)
+    }
+  }
+
+  @objc private func updateAction() {
+    guard let id = SubtitlePresets.currentID else { return }
+    SubtitlePresets.updateWithCurrent(id)
+  }
+
+  @objc private func revertAction() {
+    guard let id = SubtitlePresets.currentID,
+          let preset = SubtitlePresets.all.first(where: { $0.id == id }) else { return }
+    SubtitlePresets.apply(preset)
+  }
+
+  func rename(_ preset: SubtitlePresets.Preset) {
+    askForName(title: NSLocalizedString("sidebar.sub_preset.rename", comment: ""), initial: preset.name) { name in
+      SubtitlePresets.rename(preset.id, to: name)
+    }
+  }
+
+  func updateWithCurrent(_ preset: SubtitlePresets.Preset) {
+    SubtitlePresets.updateWithCurrent(preset.id)
+  }
+
+  func delete(_ preset: SubtitlePresets.Preset) {
+    let alert = NSAlert()
+    alert.messageText = String(format: NSLocalizedString("sidebar.sub_preset.delete_confirm", comment: ""), preset.name)
+    alert.addButton(withTitle: NSLocalizedString("sidebar.sub_preset.delete", comment: ""))
+    alert.addButton(withTitle: NSLocalizedString("general.cancel", comment: "Cancel"))
+    alert.buttons.first?.hasDestructiveAction = true
+    present(alert) { response in
+      guard response == .alertFirstButtonReturn else { return }
+      SubtitlePresets.delete(preset.id)
+    }
+  }
+
+  private func askForName(title: String, initial: String, completion: @escaping (String) -> Void) {
+    let alert = NSAlert()
+    alert.messageText = title
+    let field = NSTextField(string: initial)
+    field.frame = NSRect(x: 0, y: 0, width: 240, height: 24)
+    alert.accessoryView = field
+    alert.addButton(withTitle: NSLocalizedString("general.ok", comment: "OK"))
+    alert.addButton(withTitle: NSLocalizedString("general.cancel", comment: "Cancel"))
+    alert.window.initialFirstResponder = field
+    present(alert) { response in
+      let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard response == .alertFirstButtonReturn, !name.isEmpty else { return }
+      completion(name)
+    }
+  }
+
+  private func present(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+    if let window {
+      alert.beginSheetModal(for: window, completionHandler: completion)
+    } else {
+      completion(alert.runModal())
+    }
+  }
+}
+
+/// One preset in the list. Click applies it; the "…" button and right-click offer rename, update
+/// and delete.
+fileprivate class SubPresetRow: NSView {
+  private let preset: SubtitlePresets.Preset
+  private let isCurrent: Bool
+  private weak var owner: SubPresetView?
+  private var hoverTrackingArea: NSTrackingArea?
+  private var isHovering = false {
+    didSet { needsDisplay = true }
+  }
+
+  init(preset: SubtitlePresets.Preset, isCurrent: Bool, owner: SubPresetView) {
+    self.preset = preset
+    self.isCurrent = isCurrent
+    self.owner = owner
+    super.init(frame: .zero)
+    translatesAutoresizingMaskIntoConstraints = false
+
+    let name = NSTextField(labelWithString: preset.name)
+    name.font = .systemFont(ofSize: 13, weight: isCurrent ? .semibold : .regular)
+    name.lineBreakMode = .byTruncatingTail
+    name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+    let check = NSImageView(image: .sf("checkmark")!)
+    check.symbolConfiguration = .init(pointSize: 11, weight: .bold)
+    check.contentTintColor = UIHelper.accentSelectionColor
+    check.isHidden = !isCurrent
+
+    let more = NSButton(image: .sf("ellipsis")!, target: self, action: #selector(showMenu(_:)))
+    more.bezelStyle = .smallSquare
+    more.isBordered = false
+    more.toolTip = NSLocalizedString("sidebar.sub_preset.more", comment: "")
+    more.setAccessibilityLabel(more.toolTip)
+
+    let stack = ui.hStack(spacing: 8, check, name, ui.flexibleSpace(), more)
+    addSubview(stack)
+    stack.padding(.vertical(5), .leading(8), .trailing(6))
+    check.size(width: 12)
+    menu = makeMenu()
+
+    setAccessibilityElement(true)
+    setAccessibilityRole(.button)
+    setAccessibilityLabel(preset.name)
+    setAccessibilitySelected(isCurrent)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard isCurrent || isHovering else { return }
+    let alpha: CGFloat = isCurrent ? 0.18 : 0.08
+    (isCurrent ? UIHelper.accentSelectionColor : NSColor.labelColor).withAlphaComponent(alpha).setFill()
+    NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+    let area = NSTrackingArea(rect: bounds, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+                              owner: self, userInfo: nil)
+    addTrackingArea(area)
+    hoverTrackingArea = area
+  }
+
+  override func mouseEntered(with event: NSEvent) { isHovering = true }
+  override func mouseExited(with event: NSEvent) { isHovering = false }
+
+  override func mouseUp(with event: NSEvent) {
+    guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+    owner?.apply(preset)
+  }
+
+  override func accessibilityPerformPress() -> Bool {
+    owner?.apply(preset)
+    return true
+  }
+
+  private func makeMenu() -> NSMenu {
+    let menu = NSMenu()
+    menu.addItem(withTitle: NSLocalizedString("sidebar.sub_preset.rename", comment: ""),
+                 action: #selector(renameAction), keyEquivalent: "").target = self
+    menu.addItem(withTitle: NSLocalizedString("sidebar.sub_preset.update_with_current", comment: ""),
+                 action: #selector(updateAction), keyEquivalent: "").target = self
+    menu.addItem(.separator())
+    menu.addItem(withTitle: NSLocalizedString("sidebar.sub_preset.delete", comment: ""),
+                 action: #selector(deleteAction), keyEquivalent: "").target = self
+    return menu
+  }
+
+  @objc private func showMenu(_ sender: NSButton) {
+    menu?.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+  }
+
+  @objc private func renameAction() { owner?.rename(preset) }
+  @objc private func updateAction() { owner?.updateWithCurrent(preset) }
+  @objc private func deleteAction() { owner?.delete(preset) }
 }

@@ -146,7 +146,7 @@ extension InspectorWindowController: NSToolbarDelegate {
     let item = NSToolbarItem(itemIdentifier: itemIdentifier)
     let labelKeys = ["tab_general", "tab_tracks", "tab_file", "tab_status"]
     let labels = labelKeys.map { ui.localized($0) }
-    let segmentedControl = NeutralSegmentedControl(labels: labels, trackingMode: .selectOne, target: self, action: #selector(toolbarSegmentChanged(_:)))
+    let segmentedControl = AccentSegmentedControl(labels: labels, trackingMode: .selectOne, target: self, action: #selector(toolbarSegmentChanged(_:)))
     segmentedControl.selectedSegment = 0
     item.view = segmentedControl
     return item

@@ -247,7 +247,7 @@ fileprivate class SubtitlesASSView: SettingsAccessory.Base {
   override init() {
     let labelKeys = ["sidebar.primary", "sidebar.secondary"]
     let labels = labelKeys.map { UIHelper.shared.localized($0) }
-    self.segmentControl = NeutralSegmentedControl(
+    self.segmentControl = AccentSegmentedControl(
       labels: labels,
       trackingMode: .selectOne, target: nil, action: nil)
 

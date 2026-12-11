@@ -1157,3 +1157,30 @@
 "settings.$ErrorCheckingUpdates" = "Error checking for updates.";
 "settings.$UpdateAvailable" = "Plugin updates available: %@";
 "settings.$CheckForUpdates" = "Checking for updates…";
+
+/* Cleedek: accent colour */
+"settings.accent_color" = "Accent Color";
+"accent_color.neutral" = "Neutral";
+"accent_color.system" = "System";
+"accent_color.blue" = "Blue";
+"accent_color.purple" = "Purple";
+"accent_color.pink" = "Pink";
+"accent_color.red" = "Red";
+"accent_color.orange" = "Orange";
+"accent_color.yellow" = "Yellow";
+"accent_color.green" = "Green";
+"accent_color.selected" = "Selected";
+
+/* Cleedek: subtitle presets */
+"sidebar.sub_presets" = "Presets";
+"sidebar.sub_preset.first_name" = "Dual Subtitles";
+"sidebar.sub_preset.new_name" = "Preset %d";
+"sidebar.sub_preset.save_as" = "Save Current Look as Preset…";
+"sidebar.sub_preset.changed" = "Changed since saved";
+"sidebar.sub_preset.update" = "Update";
+"sidebar.sub_preset.revert" = "Revert";
+"sidebar.sub_preset.more" = "More";
+"sidebar.sub_preset.rename" = "Rename…";
+"sidebar.sub_preset.update_with_current" = "Update with Current Look";
+"sidebar.sub_preset.delete" = "Delete";
+"sidebar.sub_preset.delete_confirm" = "Delete the preset \"%@\"?";

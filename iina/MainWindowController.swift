@@ -533,6 +533,7 @@ class MainWindowController: PlayerWindowController {
 
     volumeSlider.size(width: 70)
 
+    muteButton.isHoverEnabled = true
     oscVolumeView.addSubview(muteButton)
     oscVolumeView.addSubview(volumeSlider)
     muteButton.size(width: 24, height: 24)

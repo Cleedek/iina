@@ -14,6 +14,11 @@ final class OSCButton: NSButton {
   private var restingTintColor: NSColor?
   private var isPointerInside = false
 
+  /// Off for buttons shared with the mini player, whose light background would hide a white icon.
+  var isHoverEnabled = true {
+    didSet { applyHoverAppearance() }
+  }
+
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
     configureHoverAppearance()
@@ -69,7 +74,7 @@ final class OSCButton: NSButton {
   }
 
   private func applyHoverAppearance() {
-    let isHovering = isPointerInside && isEnabled
+    let isHovering = isPointerInside && isEnabled && isHoverEnabled
     contentTintColor = isHovering ? .white : restingTintColor
   }
 }

@@ -144,7 +144,7 @@ class SidebarViewController: NSViewController {
     }
 
     // Cleedek: neutral selection instead of the accent color.
-    self.tabButtonsSegmentControl = NeutralSegmentedControl()
+    self.tabButtonsSegmentControl = AccentSegmentedControl()
     tabButtonsSegmentControl.target = self
     tabButtonsSegmentControl.action = #selector(tabBtnSegmentControlAction_(_:))
     if #available(macOS 27.0, *) {

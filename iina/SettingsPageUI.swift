@@ -71,6 +71,10 @@ class SettingsPageUI: SettingsPage {
                 .bindTo(.useLiquidGlassSidebar)
             }
         }
+        // Cleedek: colour of selected states across the app.
+        SettingsItem.General(title: .general("settings.accent_color"))
+          .image(name: "paintpalette")
+          .withValueView(AccentColorPicker())
         SettingsItem.Switch(title: .general("sidebar.compact_interface"))
           .image(name: "rectangle.grid.3x2.fill")
           .bindTo(.compactUI)
@@ -615,5 +619,105 @@ private class OSCToolbarView: SettingsContainer {
     container.padding(.vertical).center(.x)
     updateOSCToolbarButtons()
     return view
+  }
+}
+
+
+// MARK: - Accent colour
+
+/// Cleedek: a row of round colour swatches, like the accent colour picker in macOS System Settings.
+fileprivate class AccentColorPicker: NSStackView {
+  private var swatches: [AccentColorSwatch] = []
+
+  init() {
+    super.init(frame: .zero)
+    translatesAutoresizingMaskIntoConstraints = false
+    orientation = .horizontal
+    spacing = 7
+    for choice in AccentColorChoice.allCases {
+      let swatch = AccentColorSwatch(choice: choice, target: self, action: #selector(pick(_:)))
+      swatches.append(swatch)
+      addArrangedSubview(swatch)
+    }
+    refresh()
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  @objc private func pick(_ sender: AccentColorSwatch) {
+    Preference.set(sender.choice.rawValue, for: .accentColor)
+    NotificationCenter.default.post(name: .iinaAccentColorChanged, object: nil)
+    refresh()
+  }
+
+  private func refresh() {
+    let current = AccentColorChoice.current
+    swatches.forEach { $0.isSelected = $0.choice == current }
+  }
+}
+
+fileprivate class AccentColorSwatch: NSButton {
+  let choice: AccentColorChoice
+
+  var isSelected = false {
+    didSet {
+      needsDisplay = true
+      setAccessibilityValue(isSelected ? NSLocalizedString("accent_color.selected", comment: "Selected") : nil)
+    }
+  }
+
+  init(choice: AccentColorChoice, target: AnyObject, action: Selector) {
+    self.choice = choice
+    super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+    self.target = target
+    self.action = action
+    translatesAutoresizingMaskIntoConstraints = false
+    isBordered = false
+    title = ""
+    toolTip = choice.title
+    setAccessibilityLabel(choice.title)
+    widthAnchor.constraint(equalToConstant: 20).isActive = true
+    heightAnchor.constraint(equalToConstant: 20).isActive = true
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let dot = bounds.insetBy(dx: 2, dy: 2)
+    if choice == .system {
+      // A small colour wheel stands for "follow macOS".
+      let colors: [NSColor] = [.systemBlue, .systemPurple, .systemPink, .systemRed,
+                               .systemOrange, .systemYellow, .systemGreen]
+      let center = NSPoint(x: dot.midX, y: dot.midY)
+      let step = 360 / CGFloat(colors.count)
+      for (i, color) in colors.enumerated() {
+        let wedge = NSBezierPath()
+        wedge.move(to: center)
+        wedge.appendArc(withCenter: center, radius: dot.width / 2,
+                        startAngle: 90 - CGFloat(i) * step, endAngle: 90 - CGFloat(i + 1) * step, clockwise: true)
+        wedge.close()
+        color.setFill()
+        wedge.fill()
+      }
+    } else {
+      choice.color.setFill()
+      NSBezierPath(ovalIn: dot).fill()
+    }
+    // A hairline keeps light swatches (Neutral, Yellow) visible on light backgrounds.
+    NSColor.black.withAlphaComponent(0.15).setStroke()
+    let hairline = NSBezierPath(ovalIn: dot.insetBy(dx: 0.25, dy: 0.25))
+    hairline.lineWidth = 0.5
+    hairline.stroke()
+
+    if isSelected {
+      // macOS marks the chosen accent colour with a small dot in the middle of its swatch.
+      let mark = NSRect(x: dot.midX - 3, y: dot.midY - 3, width: 6, height: 6)
+      (choice == .neutral || choice == .yellow ? NSColor.black.withAlphaComponent(0.7) : NSColor.white).setFill()
+      NSBezierPath(ovalIn: mark).fill()
+    }
   }
 }

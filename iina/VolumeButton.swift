@@ -16,6 +16,13 @@ class VolumeButton: NSView {
 
   private var previousIcon: String?
 
+  // Cleedek: like OSCButton, the icon turns white on hover. Only the main window enables it.
+  var isHoverEnabled = false {
+    didSet { applyHoverAppearance() }
+  }
+  private var hoverTrackingArea: NSTrackingArea?
+  private var isPointerInside = false
+
   init(player: PlayerCore, target: Any? = nil, action: Selector? = nil) {
     self.target = target
     self.action = action
@@ -34,6 +41,41 @@ class VolumeButton: NSView {
   
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let hoverTrackingArea {
+      removeTrackingArea(hoverTrackingArea)
+    }
+    let trackingArea = NSTrackingArea(
+      rect: bounds,
+      options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(trackingArea)
+    hoverTrackingArea = trackingArea
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    isPointerInside = true
+    applyHoverAppearance()
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    isPointerInside = false
+    applyHoverAppearance()
+  }
+
+  override func viewDidHide() {
+    super.viewDidHide()
+    isPointerInside = false
+    applyHoverAppearance()
+  }
+
+  private func applyHoverAppearance() {
+    imageView.contentTintColor = isPointerInside && isHoverEnabled ? .white : nil
   }
 
   override func mouseDown(with event: NSEvent) {

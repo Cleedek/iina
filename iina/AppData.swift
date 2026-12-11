@@ -154,6 +154,8 @@ extension Notification.Name {
   static let iinaAudioDelayChanged = Notification.Name("iinaAudioDelayChanged")
   static let iinaSubScaleChanged = Notification.Name("iinaSubScaleChanged")
   static let iinaSubFontChanged = Notification.Name("iinaSubFontChanged")
+  static let iinaAccentColorChanged = Notification.Name("iinaAccentColorChanged")
+  static let iinaSubtitlePresetsChanged = Notification.Name("iinaSubtitlePresetsChanged")
   static let iinaSubPositionChanged = Notification.Name("iinaSubPositionChanged")
   static let iinaSubDelayChanged = Notification.Name("iinaSubDelayChanged")
   static let iinaSubVisibilityChanged = Notification.Name("iinaSubVisibilityChanged")

@@ -304,7 +304,7 @@ fileprivate class AspectRatioView: HorizontalScrollViewWithIndicator {
     self.player = player
     super.init(frame: .zero)
 
-    self.segmentControl = NeutralSegmentedControl(
+    self.segmentControl = AccentSegmentedControl(
       labels: [ui.localized("quicksetting.item_default")] + AppData.aspectsInPanel.dropFirst(1),
       trackingMode: .selectOne,
       target: self, action: #selector(aspectRatioAction)
@@ -367,7 +367,7 @@ fileprivate class CropView: HorizontalScrollViewWithIndicator {
     self.player = player
     super.init(frame: .zero)
 
-    self.segmentControl = NeutralSegmentedControl(
+    self.segmentControl = AccentSegmentedControl(
       labels: [ui.localized("quicksetting.item_none")] + AppData.cropsInPanel.dropFirst(1) + [ui.localized("menu.crop_custom")],
       trackingMode: .selectOne,
       target: self, action: #selector(cropAction)
@@ -429,7 +429,7 @@ fileprivate class RotationView: NSView {
 
     translatesAutoresizingMaskIntoConstraints = false
 
-    self.segmentControl = NeutralSegmentedControl(
+    self.segmentControl = AccentSegmentedControl(
       labels: AppData.rotations.map { "\($0)°" },
       trackingMode: .selectOne,
       target: self, action: #selector(rotationAction)

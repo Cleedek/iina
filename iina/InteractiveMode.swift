@@ -37,7 +37,7 @@ class InteractiveModeController: NSObject {
   }()
 
   private lazy var predefinedAspectSegment: NSSegmentedControl = {
-    let seg = NeutralSegmentedControl(
+    let seg = AccentSegmentedControl(
       labels: ["4:3", "16:9", "16:10", "21:9", "3:2", "5:4"],
       trackingMode: .selectOne,
       target: self,

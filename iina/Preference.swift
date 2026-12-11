@@ -185,6 +185,8 @@ struct Preference {
     static let sidebarPlaylistDisplayAtLeading = Key("sidebarPlaylistDisplayAtLeading")
     static let sidebarPluginsDisplayAtLeading = Key("sidebarPluginsDisplayAtLeading")
     static let openSettingsSidebarOnRightEdgeHover = Key("openSettingsSidebarOnRightEdgeHover")
+    /// Cleedek: colour of selected states (segmented controls, selections). See `AccentColorChoice`.
+    static let accentColor = Key("accentColor")
 
     // Codec
 
@@ -263,6 +265,9 @@ struct Preference {
     static let onlineSubSortOrder = Key("onlineSubSortOrder")
     static let primarySubTrackRowCount = Key("primarySubTrackRowCount")
     static let secondarySubTrackRowCount = Key("secondarySubTrackRowCount")
+    /// Cleedek: saved subtitle styles, see `SubtitlePresets`.
+    static let subtitlePresets = Key("subtitlePresets")
+    static let currentSubtitlePreset = Key("currentSubtitlePreset")
     static let legacyOnlineSubSource = Key("onlineSubSource")
     static let onlineSubProvider = Key("onlineSubProvider")
     static let displayInLetterBox = Key("displayInLetterBox")
@@ -1157,6 +1162,7 @@ struct Preference {
     .sidebarPlaylistDisplayAtLeading: true,
     .sidebarPluginsDisplayAtLeading: true,
     .openSettingsSidebarOnRightEdgeHover: true,
+    .accentColor: "neutral",
 
     .videoThreads: 0,
     .hardwareDecoder: HardwareDecoderOption.auto.rawValue,
@@ -1215,6 +1221,8 @@ struct Preference {
     .secondarySubPos: Float(100),
     .subKeepSinglePosition: true,
     .subScale: Float(1),
+    .subtitlePresets: [Any](),
+    .currentSubtitlePreset: "",
     .subLang: "",
     .onlineSubLanguageFilter: "All",
     .onlineSubRowCount: 5,
@@ -1391,7 +1399,7 @@ struct Preference {
     let doNotLog: [Key] = [.assrtToken, .controlBarPositionHorizontal, .controlBarPositionVertical,
       .musicModeShowAlbumArt, .musicModeShowPlaylist, .openSubUsername, .leadingSidebarWidth,
       .trailingSidebarWidth, .recentDocuments, .savedAudioFilters,
-      .savedVideoFilters, .skipIntroCustomTimings, .skipIntroTitleMappings, .softVolume, .watchProperties]
+      .savedVideoFilters, .skipIntroCustomTimings, .subtitlePresets, .skipIntroTitleMappings, .softVolume, .watchProperties]
     // There isn't an enumeration of the settings, so we use the keys in the dictionary containing
     // the defaults. Filter the list to remove the keys we do not want to log and then sort the keys
     // so the log messages are ordered for easier reading.

@@ -335,9 +335,9 @@ fileprivate class OSCLayoutSelector: NSBox {
     
     var isActive: Bool = false {
       didSet {
-        animator().borderColor = isActive ? UIHelper.neutralSelectionColor : .sidebarContainerBorder
+        animator().borderColor = isActive ? UIHelper.accentSelectionColor : .sidebarContainerBorder
         animator().borderWidth = isActive ? 2 : 1
-        animator().fillColor = isActive ? UIHelper.neutralSelectionColor.withAlphaComponent(0.12) :
+        animator().fillColor = isActive ? UIHelper.accentSelectionColor.withAlphaComponent(0.12) :
           .gray.withAlphaComponent(0.1)
       }
     }
@@ -388,7 +388,7 @@ fileprivate class OSCLayoutSelector: NSBox {
 }
 
 
-fileprivate class ThemeSwitch: NeutralSegmentedControl {
+fileprivate class ThemeSwitch: AccentSegmentedControl {
   private let key: Preference.Key
   let prefObserver = Preference.Observer()
 
@@ -420,7 +420,7 @@ fileprivate class ThemeSwitch: NeutralSegmentedControl {
 }
 
 
-fileprivate class SidebarPosSwitch: NeutralSegmentedControl {
+fileprivate class SidebarPosSwitch: AccentSegmentedControl {
   private let key: Preference.Key
   let prefObserver = Preference.Observer()
 
