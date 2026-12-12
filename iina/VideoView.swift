@@ -390,7 +390,6 @@ class VideoView: NSView {
       videoLayer.wantsExtendedDynamicRangeContent = false
       player.mpv.setString(MPVOption.GPURendererOptions.targetTrc, "auto")
       player.mpv.setString(MPVOption.GPURendererOptions.targetPrim, "auto")
-      player.mpv.setFlag(MPVOption.Screenshot.screenshotTagColorspace, false)
     }
   }
 
@@ -555,7 +554,6 @@ extension VideoView {
     mpv.setString(MPVOption.GPURendererOptions.targetPrim, primaries)
     // PQ videos will be display as it was, HLG videos will be converted to PQ
     mpv.setString(MPVOption.GPURendererOptions.targetTrc, "pq")
-    mpv.setFlag(MPVOption.Screenshot.screenshotTagColorspace, true)
     return true
   }
 
