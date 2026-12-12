@@ -560,8 +560,10 @@ class MainWindowController: PlayerWindowController {
       button!.translatesAutoresizingMaskIntoConstraints = false
       button!.bezelStyle = .smallSquare
       button!.isBordered = false
+      button!.contentTintColor = .labelColor
       button!.size(width: 24, height: 24)
     }
+    muteButton.imageView.contentTintColor = .labelColor
 
     // Cleedek: the speed labels are compact badges; clicking one resets playback to 1x.
     self.oscSpeedLabelLeftContainer = NSView()
@@ -932,6 +934,7 @@ class MainWindowController: PlayerWindowController {
     for buttonType in effectiveButtons {
       let button = OSCButton()
       OSCToolbarButton.setStyle(of: button, buttonType: buttonType, reducedWidth: false)
+      button.contentTintColor = .labelColor
       if buttonType == .liveText && liveTextEnabled {
         button.image = Preference.ToolBarButton.liveText.alternateImage()
       }
