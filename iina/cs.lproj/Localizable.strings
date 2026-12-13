@@ -492,6 +492,7 @@
 "osc_pos.floating" = "Plovoucí";
 "osc_pos.top" = "Nahoře";
 "osc_pos.bottom" = "Dole";
+"osc_pos.minimal" = "Minimální";
 
 "mini_player.album_art" = "Přepnout zobrazení grafiky alba";
 "mini_player.loop" = "Opakovat";
@@ -922,6 +923,7 @@
 "settings.oscPosition.items.0" = "Plovoucí";
 "settings.oscPosition.items.1" = "Nahoře";
 "settings.oscPosition.items.2" = "Dole";
+"settings.oscPosition.items.3" = "Minimální";
 "settings.oscPosition.label" = "Ovladač na obrazovce";
 "settings.osdTextSize.label" = "Velikost textu";
 "settings.pauseWhenPip.label" = "Аutomaticky pozastavit přehrávání";

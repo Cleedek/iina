@@ -76,6 +76,9 @@ class MainWindowController: PlayerWindowController {
 
   var currentControlBar: NSView?
 
+  /// The progress line used in place of the OSC by the minimal layout. Created the first time that layout is used.
+  private var minimalProgressBar: MinimalProgressBar?
+
   var oscPlayControlView: NSStackView!
   var oscPlayControlMiddleView: NSStackView!
   var leftArrowButton: NSButton!
@@ -1046,6 +1049,10 @@ class MainWindowController: PlayerWindowController {
       oscBottomMainView.setVisibilityPriority(.mustHold, for: oscSliderView)
       oscBottomMainView.setVisibilityPriority(.detachEarly, for: oscVolumeView)
       oscBottomMainView.setVisibilityPriority(.detachEarlier, for: oscToolbarView)
+    case .minimal:
+      // The OSC fragments stay detached: playback is controlled from the keyboard and the only
+      // control shown is a progress line that fades in and out like the OSC would.
+      currentControlBar = addMinimalProgressBarIfNeeded()
     }
 
     oscPlayControlMiddleView.spacing = isFloating ? 24: 16
@@ -1053,6 +1060,27 @@ class MainWindowController: PlayerWindowController {
     fadeableViews.update()
     showUI()
     sidebars.updateOSCAvoidance()
+  }
+
+  /// Add the progress line used by the minimal layout to the window, unless that was already done.
+  private func addMinimalProgressBarIfNeeded() -> MinimalProgressBar {
+    if let minimalProgressBar { return minimalProgressBar }
+    let bar = MinimalProgressBar()
+    bar.translatesAutoresizingMaskIntoConstraints = false
+    let cv = window!.contentView!
+    // Directly above the video, below everything else (sidebars, OSD, plugin overlays).
+    cv.addSubview(bar, positioned: .above, relativeTo: videoViewContainer)
+    NSLayoutConstraint.activate([
+      bar.leadingAnchor.constraint(equalTo: cv.leadingAnchor),
+      bar.trailingAnchor.constraint(equalTo: cv.trailingAnchor),
+      bar.bottomAnchor.constraint(equalTo: cv.bottomAnchor),
+      bar.heightAnchor.constraint(equalToConstant: MinimalProgressBar.height)
+    ])
+    fadeableViews.add(bar) { [unowned self] in
+      oscPosition == .minimal ? .auto : .alwaysHidden
+    }
+    minimalProgressBar = bar
+    return bar
   }
 
   // MARK: - Mouse / Trackpad events
@@ -2752,6 +2780,10 @@ class MainWindowController: PlayerWindowController {
   override func updatePlayTime(withDuration duration: Bool, andProgressBar: Bool) {
     super.updatePlayTime(withDuration: duration, andProgressBar: andProgressBar)
     syncPIPPlaybackState()
+
+    if oscPosition == .minimal, let minimalProgressBar {
+      minimalProgressBar.doubleValue = (player.info.videoPosition / player.info.videoDuration) ?? 0
+    }
 
     if osdAnimationState == .shown, let osdLastMessage = self.osdLastMessage {
       let message: OSDMessage

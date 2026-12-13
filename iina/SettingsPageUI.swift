@@ -514,6 +514,7 @@ fileprivate class OSCLayoutView: SettingsContainer {
       NSImageView(image: .sf("osc_float_figure")!),
       NSImageView(image: .sf("osc_top_figure")!),
       NSImageView(image: .sf("osc_bottom_figure")!),
+      NSImageView(image: .sf("osc_minimal_figure")!),
     ]
 
     imageViews.forEach { iv in
@@ -524,12 +525,13 @@ fileprivate class OSCLayoutView: SettingsContainer {
       iv.layer?.masksToBounds = true
       iv.translatesAutoresizingMaskIntoConstraints = false
       container.addSubview(iv)
-      iv.padding(.top(4)).size(width: 480 * 0.22, height: 270 * 0.22)
+      // Four previews in the width three used to take (each was 480 * 0.22 wide).
+      iv.padding(.top(4)).size(width: 480 * 0.16, height: 270 * 0.16)
     }
     SettingsUIHelper.hEquallySpaced(imageViews, 8, leading: SettingsSubList.indent, trailing: 8)
 
     let buttons = ui.radioGroup(.oscPosition, size: .regular, [
-      (.oscPositionItem0, 0), (.oscPositionItem1, 1), (.oscPositionItem2, 2)
+      (.oscPositionItem0, 0), (.oscPositionItem1, 1), (.oscPositionItem2, 2), (.oscPositionItem3, 3)
     ])
 
     for (i, btn) in buttons.enumerated() {

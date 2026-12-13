@@ -1097,7 +1097,10 @@ extension Timer {
 extension NSEvent {
   func inAnyOf(_ views: [NSView?]) -> Bool {
     return views.compactMap{ $0 }.contains { view in
-      view.isMousePoint(view.convert(locationInWindow, from: nil), in: view.bounds)
+      // A view outside any window, such as an OSC fragment the minimal layout leaves detached,
+      // can not be under the mouse. Converting the point for such a view gives a meaningless result.
+      guard view.window != nil else { return false }
+      return view.isMousePoint(view.convert(locationInWindow, from: nil), in: view.bounds)
     }
   }
 }

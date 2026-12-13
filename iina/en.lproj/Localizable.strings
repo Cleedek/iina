@@ -541,6 +541,7 @@
 "osc_pos.floating" = "Floating";
 "osc_pos.top" = "Top";
 "osc_pos.bottom" = "Bottom";
+"osc_pos.minimal" = "Minimal";
 
 "mini_player.album_art" = "Toggle album art";
 "mini_player.loop" = "Repeat";
@@ -975,6 +976,7 @@
 "settings.oscPosition.items.0" = "Floating";
 "settings.oscPosition.items.1" = "Top";
 "settings.oscPosition.items.2" = "Bottom";
+"settings.oscPosition.items.3" = "Minimal";
 "settings.oscPosition.label" = "On Screen Controller";
 "settings.osdTextSize.label" = "Text size";
 "settings.pauseWhenPip.label" = "Automatically pause playback";

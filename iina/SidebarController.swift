@@ -348,7 +348,7 @@ class SidebarController: NSObject {
           equalTo: panel.view.bottomAnchor,
           constant: panel.visibleEdgeMargin
         )
-      case .floating:
+      case .floating, .minimal:
         panel.bottomConstraint = contentView.bottomAnchor.constraint(
           equalTo: panel.view.bottomAnchor,
           constant: panel.visibleEdgeMargin
