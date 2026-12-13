@@ -1,0 +1,25 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8">
+<style>
+  :root { --violet: #7b4be6; --indigo: #5560e8; --cyan: #5ad2f0; --blue: #3f8de6; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b0b10; font-family: -apple-system, system-ui, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  #win { position: absolute; left: 200px; top: 40px; width: 1520px; height: 855px; border-radius: 20px; overflow: hidden; background: #000;
+    box-shadow: 0 30px 90px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.09); }
+  #win img { position: absolute; left: 0; top: 111px; width: 1520px; height: 633px; }
+  .sub { position: absolute; left: 0; right: 0; text-align: center; font: 500 38px/1.25 "Helvetica Neue", sans-serif; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
+  .cap { position: absolute; left: 200px; top: 924px; padding-left: 26px; }
+  .cap .bar { position: absolute; left: 0; top: 8px; bottom: 6px; width: 5px; border-radius: 3px; background: linear-gradient(180deg, var(--cyan), var(--indigo), var(--violet)); }
+  .cap .head { font-size: 56px; font-weight: 700; letter-spacing: -0.025em; }
+  .cap .s { margin-top: 8px; font-size: 28px; font-weight: 500; color: rgba(255,255,255,0.72); }
+</style><link rel="stylesheet" href="backdrop.css"></head>
+<body class="stage">
+<div id="win"><img id="f"><div class="sub" id="top" style="top:34px"></div><div class="sub" id="bot" style="bottom:28px"></div></div>
+<div class="cap"><div class="bar"></div><div class="head">Dva jazyky. Už vybrané.</div><div class="s">Hlavní je ten tvůj, druhý čeká jako sekundární.</div></div>
+<script src="backdrop.js"></script>
+<script>
+  const p = new URLSearchParams(location.search);
+  document.getElementById("f").src = p.get("img");
+  document.getElementById("top").textContent = p.get("top") || "";
+  document.getElementById("bot").textContent = p.get("bot") || "";
+  window.ready = document.fonts.ready.then(() => document.getElementById("f").decode());
+</script></body></html>

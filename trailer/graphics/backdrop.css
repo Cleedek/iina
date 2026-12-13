@@ -1,0 +1,26 @@
+/* Background glow behind every full-screen scene. Variants: ?bg=current|soft|faint|flat (default below in backdrop.js). */
+.backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.backdrop::before, .backdrop::after { content: ""; position: absolute; border-radius: 50%; }
+.backdrop .grain { position: absolute; inset: 0; opacity: 0; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='256' height='256' filter='url(%23n)'/></svg>"); }
+
+/* current: what the first cut used */
+[data-bg="current"] .backdrop::before { width: 900px; height: 900px; left: -260px; top: -380px; background: var(--violet); opacity: 0.32; filter: blur(140px); }
+[data-bg="current"] .backdrop::after { width: 1000px; height: 1000px; right: -320px; bottom: -480px; background: var(--blue); opacity: 0.3; filter: blur(140px); }
+
+/* soft: the same two lights, much larger and blurrier, half as strong, with fine grain against banding */
+[data-bg="soft"] .backdrop::before { width: 1700px; height: 1500px; left: -900px; top: -1000px; background: var(--violet); opacity: 0.17; filter: blur(300px); }
+[data-bg="soft"] .backdrop::after { width: 1900px; height: 1600px; right: -1000px; bottom: -1100px; background: var(--blue); opacity: 0.15; filter: blur(320px); }
+[data-bg="soft"] .backdrop .grain { opacity: 0.07; }
+
+/* faint: one wide, barely there light from below */
+[data-bg="faint"] .backdrop::before { display: none; }
+[data-bg="faint"] .backdrop::after { width: 2600px; height: 1300px; left: -340px; bottom: -1050px; background: var(--indigo); opacity: 0.16; filter: blur(340px); }
+[data-bg="faint"] .backdrop .grain { opacity: 0.07; }
+
+/* flat: no light at all */
+[data-bg="flat"] .backdrop::before, [data-bg="flat"] .backdrop::after { display: none; }
+
+/* baked: the same look from a pre-rendered image */
+.backdrop.baked { background-size: 1920px 1080px; }
+.backdrop.baked::before, .backdrop.baked::after, .backdrop.baked .grain { display: none !important; }

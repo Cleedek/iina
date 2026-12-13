@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Nocni linka test episode</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  body { font-family: -apple-system, system-ui, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  .seg { position: absolute; inset: 0; opacity: 0; overflow: hidden; animation: show linear both; }
+  @keyframes show { 0% { opacity: 0; } 4% { opacity: 1; } 96% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* 1. Skyline (cold open) */
+  #sky { background: linear-gradient(180deg, #0a0d2a 0%, #24164a 55%, #5a2a5e 100%); }
+  #sky .city { position: absolute; left: -200px; right: -200px; bottom: 0; height: 640px; display: flex; align-items: flex-end; gap: 6px; animation: pan 6s linear both; }
+  @keyframes pan { from { transform: translateX(0); } to { transform: translateX(-160px); } }
+  .bld { background: #07070f; position: relative; flex: none; }
+  .win { position: absolute; width: 8px; height: 12px; background: #ffcf7a; border-radius: 1px; box-shadow: 0 0 8px #ffb14a; animation: twinkle 3s ease-in-out infinite; }
+  @keyframes twinkle { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.35; } }
+  .moon { position: absolute; right: 360px; top: 150px; width: 110px; height: 110px; border-radius: 50%; background: #f4ead0; box-shadow: 0 0 80px 20px rgba(244, 234, 208, 0.25); }
+
+  /* 2. Intro */
+  #intro { background: #030308; }
+  .streak { position: absolute; height: 3px; width: 900px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--c), transparent); filter: blur(0.5px); box-shadow: 0 0 18px var(--c); animation: sweep linear infinite; }
+  @keyframes sweep { from { transform: translateX(-1100px); } to { transform: translateX(2100px); } }
+  .title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .title h1 { font-size: 150px; font-weight: 800; letter-spacing: 0.32em; margin-right: -0.32em; text-shadow: 0 0 40px rgba(120, 160, 255, 0.6); animation: titleIn 20s cubic-bezier(0.2, 0.7, 0.2, 1) 8s both; }
+  @keyframes titleIn { from { opacity: 0; letter-spacing: 0.9em; filter: blur(14px); } 25% { opacity: 1; filter: blur(0); } to { opacity: 1; letter-spacing: 0.32em; } }
+  .title p { margin-top: 30px; font-size: 34px; letter-spacing: 0.5em; margin-right: -0.5em; color: rgba(255, 255, 255, 0.6); animation: fadeIn 3s ease 15s both; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .credit { position: absolute; bottom: 120px; left: 0; right: 0; text-align: center; font-size: 26px; letter-spacing: 0.3em; color: rgba(255,255,255,0.5); opacity: 0; animation: credit 5s ease both; }
+  @keyframes credit { 0% { opacity: 0; } 20%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* 3. Night road */
+  #road { background: linear-gradient(180deg, #050712 0%, #10142b 48%, #0b0b12 48%, #020204 100%); perspective: 600px; }
+  .ground { position: absolute; left: 50%; bottom: -300px; width: 2400px; height: 1400px; margin-left: -1200px; transform: rotateX(78deg); transform-origin: bottom; background: #0a0a10; }
+  .lane { position: absolute; left: 50%; width: 22px; margin-left: -11px; top: 0; bottom: 0; background: repeating-linear-gradient(180deg, #e9e3c8 0 90px, transparent 90px 220px); animation: drive 1.1s linear infinite; }
+  @keyframes drive { from { background-position-y: 0; } to { background-position-y: 220px; } }
+  .edge { position: absolute; top: 0; bottom: 0; width: 10px; background: rgba(240, 240, 255, 0.35); }
+  .lamp { position: absolute; top: 47%; left: 50%; width: 14px; height: 14px; border-radius: 50%; background: #ffd9a0; box-shadow: 0 0 30px 10px rgba(255, 190, 110, 0.6); animation: pass 2.2s cubic-bezier(0.6, 0, 1, 1) infinite; }
+  @keyframes pass { from { transform: translate(0, 0) scale(0.2); opacity: 0; } 15% { opacity: 1; } to { transform: translate(var(--dx), -380px) scale(3); opacity: 1; } }
+  .card { position: absolute; left: 110px; top: 96px; font-size: 30px; letter-spacing: 0.12em; color: rgba(255,255,255,0.8); animation: credit 5s ease 0.6s both; }
+  .card b { display: block; font-size: 52px; letter-spacing: 0.02em; margin-top: 8px; color: #fff; font-weight: 700; }
+
+  /* 4. Rainy window */
+  #rain { background: radial-gradient(ellipse at 50% 120%, #1b2240, #07070d 70%); }
+  .bokeh { position: absolute; border-radius: 50%; background: var(--c); filter: blur(var(--b)); opacity: 0.55; animation: drift 24s linear both; }
+  @keyframes drift { to { transform: translateX(-260px); } }
+  .drop { position: absolute; width: 2px; height: 90px; background: linear-gradient(180deg, transparent, rgba(200, 220, 255, 0.55)); animation: fall linear infinite; }
+  @keyframes fall { from { transform: translateY(-200px); } to { transform: translateY(1300px); } }
+</style>
+</head>
+<body>
+<div class="seg" id="sky" style="animation-duration:6.2s"><div class="moon"></div><div class="city"></div></div>
+<div class="seg" id="intro" style="animation-duration:30s;animation-delay:6s">
+  <div class="streaks"></div>
+  <div class="title"><h1>NOČNÍ LINKA</h1><p>ŘADA 1</p></div>
+</div>
+<div class="seg" id="road" style="animation-duration:20s;animation-delay:36s">
+  <div class="ground"><div class="edge" style="left:620px"></div><div class="lane"></div><div class="edge" style="right:620px"></div></div>
+  <div class="lamps"></div>
+  <div class="card"></div>
+</div>
+<div class="seg" id="rain" style="animation-duration:24s;animation-delay:56s"></div>
+
+<script>
+  const ep = Number(new URLSearchParams(location.search).get("ep") || 1);
+  const EPISODES = { 1: "Poslední spoj", 2: "Ranní mlha" };
+  if (ep === 2) document.body.style.filter = "hue-rotate(-40deg) saturate(1.15)";
+
+  // Deterministic random, so every render looks the same.
+  let seed = 7 + ep;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  const city = document.querySelector("#sky .city");
+  for (let i = 0; i < 34; i++) {
+    const w = 80 + rnd() * 120, h = 180 + rnd() * 440;
+    const b = document.createElement("div");
+    b.className = "bld"; b.style.width = w + "px"; b.style.height = h + "px";
+    for (let y = 24; y < h - 20; y += 30) for (let x = 14; x < w - 14; x += 22) {
+      if (rnd() < 0.3) {
+        const win = document.createElement("div");
+        win.className = "win"; win.style.left = x + "px"; win.style.top = y + "px";
+        win.style.animationDelay = (-rnd() * 3).toFixed(2) + "s";
+        win.style.animationDuration = (2 + rnd() * 3).toFixed(2) + "s";
+        b.appendChild(win);
+      }
+    }
+    city.appendChild(b);
+  }
+
+  const streaks = document.querySelector("#intro .streaks");
+  const colors = ["#5ad2f0", "#7b4be6", "#5560e8", "#ff6fb1", "#3f8de6"];
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement("div");
+    s.className = "streak";
+    s.style.setProperty("--c", colors[i % colors.length]);
+    s.style.top = (60 + rnd() * 960).toFixed(0) + "px";
+    s.style.animationDuration = (2.5 + rnd() * 3.5).toFixed(2) + "s";
+    s.style.animationDelay = (-rnd() * 6).toFixed(2) + "s";
+    streaks.appendChild(s);
+  }
+  const intro = document.getElementById("intro");
+  [["HUDBA A ZVUK", 1], ["KAMERA", 4], ["SCÉNÁŘ", 22]].forEach(([t, at]) => {
+    const c = document.createElement("div");
+    c.className = "credit"; c.textContent = t; c.style.animationDelay = at + "s";
+    intro.appendChild(c);
+  });
+
+  const lamps = document.querySelector("#road .lamps");
+  for (let i = 0; i < 6; i++) {
+    const l = document.createElement("div");
+    l.className = "lamp";
+    l.style.setProperty("--dx", (i % 2 ? 1 : -1) * 900 + "px");
+    l.style.animationDelay = (-i * 0.37).toFixed(2) + "s";
+    lamps.appendChild(l);
+  }
+  document.querySelector("#road .card").innerHTML = `EPIZODA ${ep}<b>${EPISODES[ep]}</b>`;
+
+  const rain = document.getElementById("rain");
+  const warm = ["#ffb14a", "#ff6fb1", "#5ad2f0", "#ffd27a", "#7b8cff"];
+  for (let i = 0; i < 40; i++) {
+    const d = document.createElement("div");
+    const size = 40 + rnd() * 160;
+    d.className = "bokeh";
+    Object.assign(d.style, { width: size + "px", height: size + "px", left: (rnd() * 2200) + "px", top: (200 + rnd() * 800) + "px" });
+    d.style.setProperty("--c", warm[i % warm.length]);
+    d.style.setProperty("--b", (6 + rnd() * 18).toFixed(0) + "px");
+    rain.appendChild(d);
+  }
+  for (let i = 0; i < 90; i++) {
+    const d = document.createElement("div");
+    d.className = "drop";
+    d.style.left = (rnd() * 1920).toFixed(0) + "px";
+    d.style.animationDuration = (0.7 + rnd() * 0.6).toFixed(2) + "s";
+    d.style.animationDelay = (-rnd() * 2).toFixed(2) + "s";
+    rain.appendChild(d);
+  }
+
+  // Segment-local animations start at their segment's delay: shift them.
+  for (const seg of document.querySelectorAll(".seg")) {
+    const offset = parseFloat(seg.style.animationDelay || "0");
+    for (const el of seg.querySelectorAll("*")) {
+      const cs = getComputedStyle(el);
+      if (cs.animationName === "none") continue;
+      el.style.animationDelay = cs.animationDelay.split(",").map((d) => (parseFloat(d) + offset) + "s").join(",");
+    }
+  }
+
+  window.sceneDuration = 80;
+  window.seek = (ms) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms; } };
+  window.ready = document.fonts.ready;
+</script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>IINA Cleedek trailer graphics</title>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<style>
+  :root {
+    --violet: #7b4be6;
+    --indigo: #5560e8;
+    --cyan: #5ad2f0;
+    --blue: #3f8de6;
+    --bg: #0b0b10;
+    --text: #ffffff;
+    --muted: rgba(255, 255, 255, 0.72);
+    --enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --exit: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", system-ui, sans-serif;
+    color: var(--text);
+    background: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.active { display: block; }
+  .stage { background: var(--bg); overflow: hidden; }
+  /* the glow lives in backdrop.css */
+
+  /* Shared motion */
+  .anim { animation-fill-mode: both; animation-timing-function: var(--enter); }
+  @keyframes rise { from { opacity: 0; transform: translateY(28px); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  @keyframes sink { to { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+
+  /* Intro and outro */
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1; }
+  .icon-wrap { position: relative; }
+  .icon-wrap img { width: 260px; height: 260px; display: block; position: relative; }
+  .icon-glow {
+    position: absolute; inset: 30px; border-radius: 60px;
+    background: linear-gradient(135deg, var(--violet), var(--blue));
+    filter: blur(70px);
+  }
+  @keyframes iconIn { from { opacity: 0; transform: scale(0.82); filter: blur(16px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes glowIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 0.55; transform: none; } }
+  .wordmark { margin-top: 44px; font-size: 92px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .edition { margin-top: 14px; font-size: 38px; font-weight: 500; color: var(--muted); letter-spacing: -0.01em; }
+  .gradient-text {
+    background: linear-gradient(90deg, var(--violet), var(--indigo) 40%, var(--cyan));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .veil { position: absolute; inset: 0; background: #000; z-index: 5; opacity: 0; }
+
+  #intro .icon-wrap { animation: iconIn 1.1s var(--enter) 0.15s both; }
+  #intro .icon-glow { animation: glowIn 1.6s var(--enter) 0.25s both; }
+  #intro .wordmark { animation: rise 0.9s var(--enter) 0.85s both; }
+  #intro .edition { animation: rise 0.9s var(--enter) 1.1s both; }
+  #intro .veil { animation: veilIn 0.45s ease-in 3.55s both; }
+  @keyframes veilIn { from { opacity: 0; } to { opacity: 1; } }
+
+  #outro .icon-wrap img { width: 200px; height: 200px; }
+  #outro .icon-wrap { animation: iconIn 1s var(--enter) 0.1s both; }
+  #outro .icon-glow { animation: glowIn 1.4s var(--enter) 0.2s both; }
+  #outro .wordmark { font-size: 76px; margin-top: 40px; animation: rise 0.9s var(--enter) 0.55s both; }
+  #outro .edition { animation: rise 0.9s var(--enter) 0.75s both; }
+  #outro .url { margin-top: 56px; font-size: 44px; font-weight: 600; letter-spacing: -0.01em; animation: rise 0.9s var(--enter) 1.15s both; }
+  #outro .credit { position: absolute; left: 0; right: 0; bottom: 44px; text-align: center; font-size: 17px; color: rgba(255,255,255,0.45); z-index: 1; animation: rise 0.9s var(--enter) 1.4s both; }
+  #outro .veil { animation: veilIn 0.6s ease-in 3.4s both; }
+
+  /* Captions (transparent overlays) */
+  .caption { position: absolute; left: 128px; bottom: 132px; max-width: 1200px; }
+  .scrim {
+    position: absolute; left: -260px; bottom: -220px; width: 1500px; height: 560px;
+    background: radial-gradient(ellipse at 30% 70%, rgba(0,0,0,0.55), rgba(0,0,0,0) 65%);
+    animation: scrimIn 0.6s ease-out both;
+  }
+  @keyframes scrimIn { from { opacity: 0; } to { opacity: 1; } }
+  .caption .body { position: relative; padding-left: 30px; }
+  .bar {
+    position: absolute; left: 0; top: 10px; bottom: 10px; width: 6px; border-radius: 3px;
+    background: linear-gradient(180deg, var(--cyan), var(--indigo), var(--violet));
+    transform-origin: top; animation: barIn 0.6s var(--enter) 0.05s both;
+  }
+  @keyframes barIn { from { transform: scaleY(0); } to { transform: none; } }
+  .head { font-size: 72px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; text-shadow: 0 2px 24px rgba(0,0,0,0.45); }
+  .head.soft { font-weight: 500; color: rgba(255,255,255,0.92); }
+  .head .w { display: inline-block; animation: rise 0.8s var(--enter) both; }
+  .sub { margin-top: 14px; font-size: 34px; font-weight: 500; color: var(--muted); line-height: 1.3; text-shadow: 0 2px 18px rgba(0,0,0,0.5); animation: rise 0.8s var(--enter) both; }
+  .out { animation: sink 0.45s var(--exit) both; }
+
+  /* Grid: plain typographic list, no containers */
+  #grid .content { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-columns: 560px 1fr; align-items: start; padding: 0 140px; align-content: center; }
+  #grid h2 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.95; margin-top: 18px; animation: rise 0.9s var(--enter) 0.1s both; }
+  .list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 80px; }
+  .item { position: relative; padding: 30px 0 34px; }
+  .item::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255,255,255,0.16);
+    transform-origin: left; animation: line 0.9s var(--enter) both; animation-delay: inherit;
+  }
+  @keyframes line { from { transform: scaleX(0); } to { transform: none; } }
+  .item .row { display: flex; align-items: center; gap: 16px; animation: rise 0.8s var(--enter) both; animation-delay: inherit; }
+  .item svg { width: 30px; height: 30px; color: #8fb0ff; stroke-width: 1.75; flex: none; }
+  .item h3 { font-size: 32px; font-weight: 650; letter-spacing: -0.015em; }
+  .item p { margin-top: 8px; padding-left: 46px; font-size: 23px; line-height: 1.38; color: var(--muted); animation: rise 0.8s var(--enter) both; animation-delay: inherit; }
+  #grid .base { margin-top: 36px; max-width: 360px; font-size: 24px; line-height: 1.4; font-weight: 500; color: rgba(255,255,255,0.6); animation: rise 0.9s var(--enter) 0.5s both; }
+  #grid .veil { animation: veilIn 0.4s ease-in 7.6s both; }
+
+  /* Slate for the animatic */
+  #slate { background: #16161c; }
+  #slate .label { position: absolute; top: 80px; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: 600; color: rgba(255,255,255,0.35); letter-spacing: 0.08em; text-transform: uppercase; }
+  #slate .what { position: absolute; top: 132px; left: 0; right: 0; text-align: center; font-size: 46px; font-weight: 600; color: rgba(255,255,255,0.55); }
+  #slate .frame { position: absolute; left: 260px; right: 260px; top: 240px; bottom: 380px; border: 2px dashed rgba(255,255,255,0.14); border-radius: 22px; }
+</style>
+<link rel="stylesheet" href="backdrop.css">
+</head>
+<body>
+
+<section class="scene stage" id="intro" data-duration="4">
+  <div class="center">
+    <div class="icon-wrap"><div class="icon-glow"></div><img src="icon.png" alt=""></div>
+    <div class="wordmark">IINA</div>
+    <div class="edition">Cleedek edition</div>
+  </div>
+  <div class="veil"></div>
+</section>
+
+<section class="scene" id="caption"></section>
+
+<section class="scene stage" id="grid" data-duration="8">
+  <div class="content">
+    <div class="lead"><h2>A taky…</h2><p class="base">Postaveno na nejnovější IINA z&nbsp;prosince 2026. Naše funkce jsou převedené do jejího nového vzhledu.</p></div>
+    <div class="list"></div>
+  </div>
+  <div class="veil"></div>
+</section>
+
+<section class="scene stage" id="outro" data-duration="4">
+  <div class="center">
+    <div class="icon-wrap"><div class="icon-glow"></div><img src="icon.png" alt=""></div>
+    <div class="wordmark">IINA</div>
+    <div class="edition">Cleedek edition</div>
+    <div class="url gradient-text">cleedek.com</div>
+  </div>
+  <div class="credit">Film v ukázkách: "Charge" © Blender Foundation, studio.blender.org, licence CC BY 4.0. Upraveno: střih, bez zvuku, vlastní titulky.</div>
+  <div class="veil"></div>
+</section>
+
+<section class="scene" id="slate">
+  <div class="label"></div>
+  <div class="what"></div>
+  <div class="frame"></div>
+</section>
+
+<script src="captions.js"></script>
+<script src="backdrop.js"></script>
+<script>
+  // Texts live here (captions are in captions.js): edit them and run `node render.mjs` again.
+  const FEATURES = [
+    ["languages", "Chytré jazyky", "Pozná vn, cz i Vietnamese v názvu souboru."],
+    ["pin", "Titulky se nepotkají", "Při dvojích titulcích drží každé své místo, nahoře nebo dole."],
+    ["bookmark", "Předvolby titulků", "Ulož si vzhled i to, které titulky vidíš."],
+    ["palette", "Barva zvýraznění", "Neutrální, systémová nebo barva podle tebe."],
+    ["file-down", "Titulky k filmu", "Stažené titulky se uloží vedle videa."],
+    ["list-filter", "Online titulky po svém", "Filtr jazyka a řazení výsledků."],
+    ["clapperboard", "Vlastní intro seriálu", "Jednou nastavíš začátek a konec intra a platí pro všechny díly."],
+    ["volume-2", "Přichytávání hlasitosti", "Snadno trefíš přesně 100 %."],
+  ];
+
+  const params = new URLSearchParams(location.search);
+  const name = params.get("scene") || "intro";
+  let duration = 4;
+
+  function buildCaption(c) {
+    const words = c.head.split(" ");
+    const inAt = 0.15;
+    const outAt = c.duration - 0.5;
+    const headHTML = words.map((w, i) =>
+      `<span class="w" style="animation-delay:${(inAt + i * 0.07).toFixed(2)}s">${w}</span>`).join(" ");
+    const subDelay = inAt + words.length * 0.07 + 0.15;
+    const el = document.getElementById("caption");
+    el.innerHTML = `
+      <div class="scrim"></div>
+      <div class="caption"><div class="body">
+        <div class="bar"></div>
+        <div class="head ${c.soft ? "soft" : ""}">${headHTML}</div>
+        ${c.sub ? `<div class="sub" style="animation-delay:${subDelay.toFixed(2)}s">${c.sub}</div>` : ""}
+      </div></div>`;
+    // Exit: wrap everything in a container that sinks out near the end.
+    const wrap = document.createElement("div");
+    wrap.className = "out";
+    wrap.style.cssText = `position:absolute;inset:0;animation-delay:${outAt}s`;
+    while (el.firstChild) wrap.appendChild(el.firstChild);
+    el.appendChild(wrap);
+    return c.duration;
+  }
+
+  function buildGrid() {
+    const list = document.querySelector("#grid .list");
+    // Fill column by column, so the eye reads down the left column first.
+    list.innerHTML = FEATURES.map(([icon, title, desc], i) => `
+      <div class="item" style="animation-delay:${(0.45 + i * 0.11).toFixed(2)}s;grid-column:${i < 4 ? 1 : 2};grid-row:${(i % 4) + 1}">
+        <div class="row"><i data-lucide="${icon}"></i><h3>${title}</h3></div>
+        <p>${desc}</p>
+      </div>`).join("");
+    lucide.createIcons();
+  }
+
+  if (name.startsWith("c")) {
+    duration = buildCaption(CAPTIONS[name]);
+    document.getElementById("caption").classList.add("active");
+    document.getElementById("caption").style.position = "absolute";
+  } else if (name === "slate") {
+    document.querySelector("#slate .label").textContent = params.get("label") || "";
+    document.querySelector("#slate .what").textContent = params.get("what") || "";
+    document.getElementById("slate").classList.add("active");
+    duration = 0;
+  } else {
+    if (name === "grid") buildGrid();
+    const s = document.getElementById(name);
+    s.classList.add("active");
+    duration = Number(s.dataset.duration);
+  }
+
+  // The renderer pauses every animation and sets its time frame by frame.
+  window.sceneDuration = duration;
+  window.seek = (ms) => {
+    for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms; }
+  };
+  window.ready = document.fonts.ready.then(() =>
+    Promise.all([...document.images].map((img) => img.decode().catch(() => {}))));
+
+  // Preview in a normal browser: play the scene on a loop.
+  if (!params.has("render") && duration > 0) {
+    const start = performance.now();
+    const tick = () => {
+      window.seek((performance.now() - start) % (duration * 1000));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    if (name.startsWith("c")) document.body.style.background = "#3a3f4a";
+  }
+</script>
+</body>
+</html>

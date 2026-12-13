@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>IINA Cleedek trailer: the six clips</title>
+<style>
+  :root {
+    --violet: #7b4be6; --indigo: #5560e8; --cyan: #5ad2f0; --blue: #3f8de6;
+    --bg: #0b0b10; --muted: rgba(255, 255, 255, 0.72);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  body { font-family: -apple-system, "SF Pro Display", system-ui, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  /* the glow lives in backdrop.css */
+
+  /* The IINA window, shown in a fixed frame. The camera zooms inside the frame. */
+  #win { position: absolute; left: 200px; top: 40px; width: 1520px; height: 855px; transform-origin: 50% 50%; }
+  #win .shadow { position: absolute; inset: 0; border-radius: 20px; box-shadow: 0 30px 90px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.09); }
+  #view { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; background: #000; }
+  #view img { position: absolute; left: 0; top: 0; width: 1520px; height: 855px; transform-origin: 0 0; will-change: transform; }
+
+  /* Clip 1: the file is dragged onto IINA */
+  #icon { position: absolute; left: 850px; top: 357px; width: 220px; height: 220px; }
+  #icon img { width: 100%; height: 100%; }
+  #chip { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 14px; padding: 14px 22px 14px 16px;
+    border-radius: 16px; background: rgba(40,40,52,0.92); box-shadow: 0 14px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1);
+    font-size: 24px; font-weight: 600; white-space: nowrap; transform-origin: 0 0; }
+  #chip svg { width: 38px; height: 46px; flex: none; }
+
+  /* Captions under the window */
+  .cap { position: absolute; left: 200px; top: 924px; padding-left: 26px; opacity: 0; }
+  .cap .bar { position: absolute; left: 0; top: 8px; bottom: 6px; width: 5px; border-radius: 3px; transform-origin: top;
+    background: linear-gradient(180deg, var(--cyan), var(--indigo), var(--violet)); }
+  .cap .head { font-size: 56px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; }
+  .cap .head.soft { font-weight: 500; color: rgba(255,255,255,0.92); }
+  .cap .w { display: inline-block; }
+  .cap .sub { margin-top: 8px; font-size: 28px; font-weight: 500; color: var(--muted); }
+
+  #cursor { position: absolute; left: 0; top: 0; width: 30px; height: 44px; transform-origin: 0 0; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.45)); }
+  /* Clip 4: a soft light on the window's right edge where the cursor opens the panel */
+  #edge { position: absolute; top: 0; width: 120px; height: 100%; opacity: 0; pointer-events: none;
+    background: linear-gradient(to left, rgba(90,210,240,0.55), rgba(85,96,232,0.18) 45%, transparent); }
+  #edge::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 3px; background: rgba(160,235,255,0.9);
+    box-shadow: 0 0 18px rgba(90,210,240,0.9); }
+  #ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.9); opacity: 0; }
+</style>
+<link rel="stylesheet" href="backdrop.css">
+</head>
+<body class="stage">
+<div id="icon"><img src="icon.png" alt=""></div>
+<div id="win"><div class="shadow"></div><div id="view"><img id="a" alt=""><img id="b" alt=""><div id="edge"></div></div></div>
+<div id="caps"></div>
+<div id="chip">
+  <svg viewBox="0 0 38 46"><path d="M3 1h22l11 11v31a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z" fill="#e9ebf2"/><path d="M25 1v9a2 2 0 0 0 2 2h9" fill="#c3c7d4"/><rect x="7" y="25" width="24" height="12" rx="3" fill="#6a5be8"/><text x="19" y="34.2" font-size="8.5" font-weight="800" fill="#fff" text-anchor="middle" font-family="-apple-system">MKV</text></svg>
+  <span>Charge S01E01.mkv</span>
+</div>
+<div id="ring"></div>
+<svg id="cursor" viewBox="-2 -2 22 32"><path d="M0 0 L0 23.5 L5.6 18.2 L9.6 27.4 L13.4 25.8 L9.5 16.8 L17 16.8 Z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+
+<script src="captions.js"></script>
+<script src="backdrop.js"></script>
+<script>
+  // ---- Timeline (seconds). Each clip: when it starts in this cut, how long, and how cut time maps to frames.
+  // Frames come from frames/clipN/00001.jpg..., extracted at 60 fps; `lead` = source seconds before cut time 0.
+  const FPS = 60;
+  const CLIPS = [
+    { n: 1, at: 0,  dur: 4, lead: -1.25, show: 1.2 },   // window opens at 1.2 s
+    { n: 2, at: 4,  dur: 7, lead: 0.1 },
+    { n: 3, at: 11, dur: 6, lead: 0.1 },
+    { n: 4, at: 17, dur: 7, lead: 0.1 },
+    { n: 5, at: 24, dur: 5, lead: -0.04 },
+    { n: 6, at: 29, dur: 5, lead: 0.0 },
+  ];
+  const FRAMES = { 1: 264, 2: 450, 3: 391, 4: 450, 5: 330, 6: 332 };
+  const TOTAL = 34, XFADE = 0.25;
+
+  // IINA window: 1280 x 720 points, drawn into a 1520 x 855 frame.
+  const WP = { w: 1280, h: 720 }, FR = { x: 200, y: 40, w: 1520, h: 855 }, S0 = FR.w / WP.w;
+
+  // Camera keys: [time, zoom, center x, center y] in window points. Eased between keys.
+  const CAM = [
+    [0, 1, 640, 360],
+    [5.0, 1, 640, 360], [6.3, 1.9, 1060, 590], [7.45, 1.9, 1060, 590], [8.6, 1, 640, 360],
+    [10.99, 1, 640, 360], [11.0, 1.55, 1060, 190], [12.55, 1.55, 1060, 190], [13.7, 1, 640, 360],
+    [17.25, 1, 640, 360], [18.05, 1.35, 1100, 440], [19.4, 1.35, 1100, 440],   // the right edge: the panel opens
+    [20.4, 1.7, 1060, 470], [21.2, 1.7, 1060, 470], [22.2, 1, 640, 360],     // the Secondary switch
+    [32.3, 1, 640, 360], [33.1, 1.45, 420, 230], [34, 1.45, 420, 230],   // clip 6: push to the "Subtitle saved" message
+  ];
+
+  // Cursor keys: [time, x, y, space]: "s" = stage pixels, "w" = IINA window points.
+  const CUR = [
+    [0.0, 300, 1010, "s"], [0.3, 312, 860, "s"], [1.08, 958, 470, "s"],   // grab the file and drop it on IINA
+    [1.6, 958, 470, "s"], [2.9, 700, 560, "w"], [4.6, 700, 560, "w"],
+    [6.9, 1196, 676, "w"], [7.4, 1196, 676, "w"], [8.7, 1080, 560, "w"],  // Skip Intro
+    [11.1, 1080, 560, "w"], [12.0, 1223, 128, "w"], [12.4, 1223, 128, "w"], [13.4, 1150, 300, "w"], // Automatic
+    [17.2, 1150, 300, "w"], [17.95, 1272, 330, "w"], [19.45, 1272, 330, "w"], [20.75, 1238, 463, "w"], // right edge (waits), then the switch
+    [21.15, 1238, 463, "w"], [24.25, 1238, 463, "w"], [25.05, 1214, 671, "w"], [26.45, 1214, 671, "w"], [27.6, 1150, 470, "w"], // swap
+    [28.6, 1150, 470, "w"], [29.5, 1233, 283, "w"], [29.9, 1233, 283, "w"], [31.7, 1020, 552, "w"], [32.2, 1020, 552, "w"], [33.2, 900, 600, "w"], // extract, Save
+    [34, 900, 600, "w"],
+  ];
+  const CLICKS = [0.32, 7.2, 12.2, 20.97, 25.26, 29.63, 32.05];
+  const CURSOR_FADE = [[33.2, 1], [33.8, 0]];   // the cursor leaves at the end of clip 6
+
+  // ---- Helpers
+  const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const out = (x) => 1 - Math.pow(1 - x, 3);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const span = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+  function keyed(keys, t) {
+    if (t <= keys[0][0]) return [keys[0], keys[0], 0];
+    for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) return [keys[i - 1], keys[i], ease(span(t, keys[i - 1][0], keys[i][0]))];
+    const l = keys[keys.length - 1]; return [l, l, 0];
+  }
+  function camera(t) {
+    const [a, b, k] = keyed(CAM, t);
+    const z = lerp(a[1], b[1], k);
+    // Keep the camera inside the window so no empty edge shows.
+    const hw = WP.w / 2 / z, hh = WP.h / 2 / z;
+    return { z, cx: clamp(lerp(a[2], b[2], k), hw, WP.w - hw), cy: clamp(lerp(a[3], b[3], k), hh, WP.h - hh) };
+  }
+  // Window opening animation in clip 1 (scale out of the Dock-like icon).
+  function winOpen(t) { return out(span(t, 1.18, 1.8)); }
+  function toStage(x, y, sp, t) {
+    if (sp === "s") return [x, y];
+    const c = camera(t), s = S0 * c.z;
+    const o = winOpen(t), sc = lerp(0.12, 1, o);
+    let px = FR.x + FR.w / 2 + (x - c.cx) * s, py = FR.y + FR.h / 2 + (y - c.cy) * s;
+    // follow the window while it opens from the icon
+    const ox = 960, oy = 467;
+    return [lerp(ox, FR.x + FR.w / 2, o) + (px - FR.x - FR.w / 2) * sc, lerp(oy, FR.y + FR.h / 2, o) + (py - FR.y - FR.h / 2) * sc];
+  }
+
+  // ---- Captions
+  // Clip 4 has two captions: the panel opening from the edge, then the two languages.
+  const CAPS = CLIPS.flatMap((c) => c.n !== 4 ? [{ key: "c" + c.n, at: c.at, dur: c.dur, inAt: c.n === 1 ? 1.5 : 0.35 }]
+    : [{ key: "c4a", at: c.at, dur: 2.75, inAt: 0.35 }, { key: "c4", at: c.at + 2.75, dur: c.dur - 2.75, inAt: 0.15 }]);
+  const capEls = {};
+  for (const c of CAPS) {
+    const d = CAPTIONS[c.key];
+    const el = document.createElement("div");
+    el.className = "cap";
+    el.innerHTML = `<div class="bar"></div><div class="head ${d.soft ? "soft" : ""}">${d.head.split(" ").map((w) => `<span class="w">${w}</span>`).join(" ")}</div>${d.sub ? `<div class="sub">${d.sub}</div>` : ""}`;
+    document.getElementById("caps").appendChild(el);
+    capEls[c.key] = el;
+  }
+  function captions(t) {
+    for (const c of CAPS) {
+      const el = capEls[c.key], l = t - c.at, inAt = c.inAt, outAt = c.dur - 0.45;
+      const vis = l > inAt - 0.1 && l < c.dur;
+      el.style.opacity = vis ? 1 - out(span(l, outAt, outAt + 0.35)) : 0;
+      if (!vis) continue;
+      el.querySelector(".bar").style.transform = `scaleY(${out(span(l, inAt, inAt + 0.5))})`;
+      el.querySelectorAll(".w").forEach((w, i) => {
+        const k = out(span(l, inAt + i * 0.06, inAt + i * 0.06 + 0.7));
+        w.style.opacity = k; w.style.transform = `translateY(${(1 - k) * 22}px)`; w.style.filter = `blur(${(1 - k) * 8}px)`;
+      });
+      const sub = el.querySelector(".sub");
+      if (sub) {
+        const s0 = inAt + el.querySelectorAll(".w").length * 0.06 + 0.15, k = out(span(l, s0, s0 + 0.7));
+        sub.style.opacity = k; sub.style.transform = `translateY(${(1 - k) * 18}px)`;
+      }
+      el.style.transform = `translateY(${out(span(l, outAt, outAt + 0.35)) * 12}px)`;
+    }
+  }
+
+  // ---- Footage
+  const imgA = document.getElementById("a"), imgB = document.getElementById("b");
+  function frameSrc(c, t) {
+    const i = clamp(Math.round((t - c.at + c.lead) * FPS) + 1, 1, FRAMES[c.n]);
+    return `../frames/clip${c.n}/${String(i).padStart(5, "0")}.jpg`;
+  }
+  async function setImg(img, src, opacity, cam) {
+    img.style.opacity = opacity;
+    img.style.display = opacity > 0 ? "block" : "none";
+    if (opacity > 0 && img.getAttribute("src") !== src) { img.src = src; await img.decode(); }
+    const s = cam.z;
+    img.style.transform = `translate(${FR.w / 2 - cam.cx * S0 * s}px, ${FR.h / 2 - cam.cy * S0 * s}px) scale(${s})`;
+  }
+
+  window.sceneDuration = TOTAL;
+  window.seek = async (ms) => {
+    const t = ms / 1000, cam = camera(t);
+    // current clip and, during a crossfade, the one before it
+    let idx = CLIPS.findLastIndex((c) => t >= c.at);
+    const cur = CLIPS[Math.max(0, idx)], prev = CLIPS[idx - 1];
+    const fadeIn = prev ? span(t, cur.at, cur.at + XFADE) : 1;
+    await Promise.all([
+      setImg(imgA, prev && fadeIn < 1 ? frameSrc(prev, t) : "", prev && fadeIn < 1 ? 1 : 0, cam),
+      setImg(imgB, frameSrc(cur, t), fadeIn, cam),
+    ]);
+
+    // Clip 1: icon, file chip and the window opening
+    const o = winOpen(t), win = document.getElementById("win");
+    win.style.opacity = t < 1.18 ? 0 : clamp(span(t, 1.18, 1.45), 0, 1);
+    win.style.transform = `translate(${(1 - o) * (960 - (FR.x + FR.w / 2))}px, ${(1 - o) * (467 - (FR.y + FR.h / 2))}px) scale(${lerp(0.12, 1, o)})`;
+    const icon = document.getElementById("icon");
+    const iconIn = out(span(t, 0.0, 0.45)), pulse = Math.sin(Math.PI * span(t, 1.08, 1.4)) * 0.08;
+    icon.style.opacity = iconIn * (1 - span(t, 1.25, 1.6));
+    icon.style.transform = `scale(${lerp(0.9, 1, iconIn) + pulse})`;
+    const chip = document.getElementById("chip");
+    const [cx0, cy0] = cursorAt(t);
+    const shrink = out(span(t, 1.02, 1.22));
+    chip.style.opacity = t < 0.28 ? out(span(t, 0, 0.28)) : 1 - shrink;
+    const grab = t < 0.32 ? [312 - 40, 860 - 30] : [cx0 - 40, cy0 - 30];
+    chip.style.transform = `translate(${grab[0]}px, ${grab[1]}px) scale(${1 - shrink * 0.7})`;
+
+    // Cursor and click ring
+    const cursor = document.getElementById("cursor"), ring = document.getElementById("ring");
+    const fade = t < CURSOR_FADE[0][0] ? 1 : 1 - span(t, CURSOR_FADE[0][0], CURSOR_FADE[1][0]);
+    let press = 0, ringK = -1;
+    for (const c of CLICKS) {
+      press = Math.max(press, Math.sin(Math.PI * span(t, c - 0.08, c + 0.14)));
+      if (t >= c && t < c + 0.55) ringK = span(t, c, c + 0.55);
+    }
+    const holding = t > 0.32 && t < 1.08;   // dragging the file
+    cursor.style.opacity = fade;
+    cursor.style.transform = `translate(${cx0 - 2.2}px, ${cy0 - 2.2}px) scale(${1.45 * (1 - 0.13 * (holding ? 1 : press))})`;
+    ring.style.opacity = ringK < 0 ? 0 : (1 - ringK) * 0.85 * fade;
+    ring.style.transform = `translate(${cx0}px, ${cy0}px) scale(${0.25 + out(Math.max(ringK, 0)) * 0.75})`;
+
+    // Edge light: rises as the cursor reaches the edge, pulses once, fades as the panel slides in.
+    const edge = document.getElementById("edge");
+    const ek = out(span(t, 17.8, 18.2)) * (1 - span(t, 18.95, 19.3)) * (0.75 + 0.25 * Math.sin(Math.PI * 2 * span(t, 18.0, 18.9)));
+    edge.style.opacity = ek;
+    edge.style.left = `${FR.w / 2 + (WP.w - cam.cx) * S0 * cam.z - 120}px`;
+
+    captions(t);
+    // fade the window out at the very end, so the feature list can start on a clean stage
+    document.getElementById("win").style.filter = `brightness(${1 - span(t, TOTAL - 0.35, TOTAL)})`;
+    document.getElementById("caps").style.opacity = 1 - span(t, TOTAL - 0.35, TOTAL);
+  };
+  function cursorAt(t) {
+    const [a, b, k] = keyed(CUR, t);
+    const [ax, ay] = toStage(a[1], a[2], a[3], t), [bx, by] = toStage(b[1], b[2], b[3], t);
+    return [lerp(ax, bx, k), lerp(ay, by, k)];
+  }
+
+  window.ready = document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
+  const params = new URLSearchParams(location.search);
+  if (!params.has("render")) {
+    const start = performance.now(), from = Number(params.get("t") || 0);
+    let busy = false;
+    const tick = async () => {
+      if (!busy) { busy = true; await window.seek(((performance.now() - start) / 1000 + from) % TOTAL * 1000); busy = false; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+</script>
+</body>
+</html>
