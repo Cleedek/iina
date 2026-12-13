@@ -770,6 +770,12 @@ enum SubtitlePresets {
     .subKeepSinglePosition, .subOverrideLevel, .secondarySubOverrideLevel,
   ]
 
+  /// Whether each subtitle track is shown. These are not settings but the state of the player, so
+  /// they are stored in the preset under their own names. A preset saved before they existed leaves
+  /// visibility alone.
+  static let showPrimaryKey = "showPrimarySub"
+  static let showSecondaryKey = "showSecondarySub"
+
   struct Preset {
     var id: String
     var name: String
@@ -820,14 +826,29 @@ enum SubtitlePresets {
     for key in keys {
       values[key.rawValue] = Preference.value(for: key)
     }
+    let info = PlayerCore.active.info
+    values[showPrimaryKey] = info.isSubVisible
+    values[showSecondaryKey] = info.isSecondSubVisible
     return values
+  }
+
+  static var current: Preset? {
+    guard let id = currentID else { return nil }
+    return all.first { $0.id == id }
+  }
+
+  /// Which tracks the current preset shows, for a video that is just starting. `nil` when the preset
+  /// doesn't say.
+  static var currentVisibility: (primary: Bool?, secondary: Bool?) {
+    let values = current?.values
+    return (values?[showPrimaryKey] as? Bool, values?[showSecondaryKey] as? Bool)
   }
 
   /// Whether the settings now differ from what `preset` saved.
   static func isModified(_ preset: Preset) -> Bool {
     let current = currentValues()
-    return keys.contains { key in
-      !sameValue(current[key.rawValue], preset.values[key.rawValue])
+    return (keys.map(\.rawValue) + [showPrimaryKey, showSecondaryKey]).contains { key in
+      !sameValue(current[key], preset.values[key])
     }
   }
 
@@ -846,6 +867,12 @@ enum SubtitlePresets {
       if let value = preset.values[key.rawValue] {
         Preference.set(value, for: key)
       }
+    }
+    let primary = preset.values[showPrimaryKey] as? Bool
+    let secondary = preset.values[showSecondaryKey] as? Bool
+    for player in PlayerCore.playerCores where player.info.state.active {
+      if let primary { player.toggleSubVisibility(primary) }
+      if let secondary { player.toggleSecondSubVisibility(secondary) }
     }
     Preference.set(preset.id, for: .currentSubtitlePreset)
     NotificationCenter.default.post(name: .iinaSubtitlePresetsChanged, object: nil)
@@ -922,7 +949,8 @@ fileprivate class SubPresetView: NSView {
     changedRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
     let center = NotificationCenter.default
-    for name in [Notification.Name.iinaSubtitlePresetsChanged, .iinaAccentColorChanged, UserDefaults.didChangeNotification] {
+    for name in [Notification.Name.iinaSubtitlePresetsChanged, .iinaAccentColorChanged,
+                 .iinaSubVisibilityChanged, UserDefaults.didChangeNotification] {
       observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
         self?.scheduleRefresh()
       })

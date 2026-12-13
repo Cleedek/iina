@@ -2549,7 +2549,13 @@ class PlayerCore: NSObject {
     mpv.setInt(MPVOption.TrackSelection.sid, primaryTrack.id)
     if let secondaryTrack {
       mpv.setInt(MPVOption.Subtitles.secondarySid, secondaryTrack.id)
-      mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, false)
+      // The current subtitle preset decides which of the two tracks are shown; without one the
+      // secondary starts hidden.
+      let visibility = SubtitlePresets.currentVisibility
+      mpv.setFlag(MPVOption.Subtitles.secondarySubVisibility, visibility.secondary ?? false)
+      if let primary = visibility.primary {
+        mpv.setFlag(MPVOption.Subtitles.subVisibility, primary)
+      }
     } else {
       mpv.setInt(MPVOption.Subtitles.secondarySid, 0)
     }

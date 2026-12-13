@@ -1184,3 +1184,22 @@
 "sidebar.sub_preset.update_with_current" = "Update with Current Look";
 "sidebar.sub_preset.delete" = "Delete";
 "sidebar.sub_preset.delete_confirm" = "Delete the preset \"%@\"?";
+
+
+/* Cleedek */
+"menu.sub_swap_positions" = "Swap Subtitle Positions";
+"settings.secondarySubPos.label" = "Secondary subtitles vertical position";
+"settings.subKeepSinglePosition.desc" = "Primary subtitles always stay at the primary position and secondary subtitles at the secondary position, even when a subtitle file moves some lines to the other edge of the screen. Prevents dual subtitles from overlapping. Subtitle files then use IINA's text style instead of their own (the ASS override level is ignored).";
+"settings.subKeepSinglePosition.label" = "Keep subtitles in one place";
+"sidebar.skipIntro" = "Skip Intro";
+"+ Add Language" = "+ Add Language";
+"All" = "All";
+"Clear Color" = "Clear Color";
+"External" = "External";
+"Filter subtitles..." = "Filter subtitles…";
+"Most Downloaded" = "Most Downloaded";
+"Newest First" = "Newest First";
+"Oldest First" = "Oldest First";
+"Relevance" = "Relevance";
+"Show fewer or more subtitle rows" = "Show fewer or more subtitle rows";
+"Visible subtitle rows" = "Visible subtitle rows";

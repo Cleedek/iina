@@ -1189,3 +1189,14 @@
 "sidebar.sub_preset.update_with_current" = "Update with Current Look";
 "sidebar.sub_preset.delete" = "Delete";
 "sidebar.sub_preset.delete_confirm" = "Delete the preset \"%@\"?";
+"+ Add Language" = "+ Add Language";
+"All" = "All";
+"Clear Color" = "Clear Color";
+"External" = "External";
+"Filter subtitles..." = "Filter subtitles…";
+"Most Downloaded" = "Most Downloaded";
+"Newest First" = "Newest First";
+"Oldest First" = "Oldest First";
+"Relevance" = "Relevance";
+"Show fewer or more subtitle rows" = "Show fewer or more subtitle rows";
+"Visible subtitle rows" = "Visible subtitle rows";
