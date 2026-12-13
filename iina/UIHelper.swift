@@ -222,28 +222,100 @@ enum AccentColorChoice: String, CaseIterable {
     Preference.string(for: .accentColor).flatMap(AccentColorChoice.init(rawValue:)) ?? .neutral
   }
 
+  /// The colour of selected states. Apple's colours are lightened where needed to keep text on them
+  /// readable, see `readableFill(_:)`.
   var color: NSColor {
     switch self {
     case .neutral: return NSColor(white: 0.96, alpha: 1)
     case .system: return .controlAccentColor
-    case .blue: return .systemBlue
-    case .purple: return .systemPurple
-    case .pink: return .systemPink
-    case .red: return .systemRed
-    case .orange: return .systemOrange
-    case .yellow: return .systemYellow
-    case .green: return .systemGreen
+    case .blue: return Self.readableFill(.systemBlue)
+    case .purple: return Self.readableFill(.systemPurple)
+    case .pink: return Self.readableFill(.systemPink)
+    case .red: return Self.readableFill(.systemRed)
+    case .orange: return Self.readableFill(.systemOrange)
+    case .yellow: return Self.readableFill(.systemYellow)
+    case .green: return Self.readableFill(.systemGreen)
     }
   }
 
   var title: String {
     NSLocalizedString("accent_color.\(rawValue)", comment: rawValue.capitalized)
   }
+
+  /// The colour for AppKit's own controls (switches, list selections, sliders, checkboxes), or `nil`
+  /// to leave them in the macOS accent colour. Neutral keeps it too: a near-white switch would hide its
+  /// white knob.
+  private var appKitAccentColor: NSColor? {
+    switch self {
+    case .neutral, .system: return nil
+    default: return color
+    }
+  }
+
+  /// Hands the current choice to AppKit's own controls. AppKit has no public way to change the app's
+  /// accent colour while it runs, so this uses the private `_setAccentColor:`; if a future macOS drops
+  /// it, those controls simply keep the macOS accent colour. macOS only honours an app's accent colour
+  /// while System Settings > Appearance > Theme Color is Multicolor.
+  static func applyToAppKit() {
+    let setter = NSSelectorFromString("_setAccentColor:")
+    guard NSApp.responds(to: setter) else { return }
+    NSApp.perform(setter, with: current.appKitAccentColor)
+    refreshSwitches(in: NSApp.windows.compactMap(\.contentView))
+  }
+
+  /// A switch keeps the accent colour it was first drawn in. Dropping its private look object (the
+  /// private `_setVisualProvider:`) makes AppKit build a new one in the current colour; the switch keeps
+  /// working (tested on macOS 27.2). Checkboxes and sliders keep their colour until IINA restarts.
+  /// Windows are covered by `applyToAppKit()`; views kept outside a window (cached Settings pages,
+  /// hidden sidebar tabs) are passed in by their owners when `.iinaAccentColorChanged` is posted.
+  static func refreshSwitches(in views: [NSView]) {
+    let reset = NSSelectorFromString("_setVisualProvider:")
+    guard NSSwitch.instancesRespond(to: reset) else { return }
+    func refresh(_ view: NSView) {
+      if let control = view as? NSSwitch {
+        control.perform(reset, with: nil)
+        control.needsDisplay = true
+      }
+      view.subviews.forEach(refresh)
+    }
+    views.forEach(refresh)
+  }
+
+  /// Apple's colour, resolved per appearance. If white text on it would fall below 3:1 contrast (the
+  /// WCAG minimum for large text and controls), it is lightened just past the point where AppKit draws
+  /// black text on it instead, see `NSColor.textColorOnFill`.
+  private static func readableFill(_ base: NSColor) -> NSColor {
+    NSColor(name: nil) { appearance in
+      var color = base
+      appearance.performAsCurrentDrawingAppearance { color = base.usingColorSpace(.sRGB) ?? base }
+      guard 1.05 / (color.relativeLuminance + 0.05) < 3 else { return color }
+      var lightened = color
+      var fraction: CGFloat = 0
+      while lightened.relativeLuminance < 0.52, fraction < 1 {
+        fraction += 0.02
+        lightened = color.blended(withFraction: fraction, of: .white) ?? color
+      }
+      return lightened
+    }
+  }
+}
+
+extension NSColor {
+  /// Cleedek: WCAG relative luminance (0 black, 1 white), resolved in the current drawing appearance.
+  var relativeLuminance: CGFloat {
+    guard let rgb = usingColorSpace(.sRGB) else { return 0 }
+    func linear(_ v: CGFloat) -> CGFloat { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+  }
+
+  /// Cleedek: black or white for text and icons drawn on this colour, by the rule AppKit uses for the
+  /// text of selected segments (black once the fill is brighter than about half luminance, measured on
+  /// macOS 27), so our own selections match AppKit's.
+  var textColorOnFill: NSColor { relativeLuminance > 0.5 ? .black : .white }
 }
 
 /// The app's segmented-control treatment: the selected segment uses the accent colour chosen in
-/// Settings (near-white by default). This is deliberately separate from `NSSwitch`, whose active
-/// state continues to use the system accent color.
+/// Settings (near-white by default). AppKit picks the text colour on it, see `NSColor.textColorOnFill`.
 class AccentSegmentedControl: NSSegmentedControl {
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)

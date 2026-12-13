@@ -165,6 +165,9 @@ class SettingsWindow: CommonWindow {
 
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled),
                                            name: NSView.boundsDidChangeNotification, object: nil)
+    // Cleedek: pages not on screen are kept outside the window, so their switches need refreshing too.
+    NotificationCenter.default.addObserver(self, selector: #selector(refreshPageSwitches),
+                                           name: .iinaAccentColorChanged, object: nil)
 
     // Add the sidebar and content view controllers to the split view
     let sidebarSplitItem = NSSplitViewItem(sidebarWithViewController: sidebarViewController)
@@ -240,6 +243,10 @@ class SettingsWindow: CommonWindow {
   func show() {
     self.setFrameAutosaveName("IINAPreferenceWindowV2")
     self.makeKeyAndOrderFront(nil)
+  }
+
+  @objc private func refreshPageSwitches() {
+    AccentColorChoice.refreshSwitches(in: Array(cachedPageViews.values))
   }
 
   @objc func scrolled(_ notification: Notification) {
@@ -789,20 +796,17 @@ extension SettingsWindow: NSTableViewDataSource, NSTableViewDelegate {
     if #unavailable(macOS 14) {
       imageView.imageScaling = .scaleProportionallyUpOrDown
     }
-    if #available(macOS 26, *) {
-      imageView.contentTintColor = .textColor
-    } else {
-      imageView.contentTintColor = .controlAccentColor
-    }
+    imageView.contentTintColor = SettingsPageCellView.iconTint
 
     let labelStackView = NSStackView(views: [imageView, textField])
     labelStackView.orientation = .horizontal
     labelStackView.alignment = .centerY
     labelStackView.translatesAutoresizingMaskIntoConstraints = false
 
-    cell.addSubview(labelStackView)
+    let pageCell = SettingsPageCellView(title: textField, icon: imageView)
+    pageCell.addSubview(labelStackView)
     labelStackView.center(.y).padding(.horizontal)
-    return cell
+    return pageCell
   }
 
   func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
@@ -909,6 +913,49 @@ extension SettingsWindow: NSToolbarDelegate {
 fileprivate class FlippedClipView: NSClipView {
   override var isFlipped: Bool {
     return true
+  }
+}
+
+
+/// Cleedek: a page row whose title and icon stay readable on the accent-coloured selection, using the
+/// same black or white that AppKit uses on selected segments.
+fileprivate class SettingsPageCellView: NSTableCellView {
+  static var iconTint: NSColor {
+    if #available(macOS 26, *) { return .textColor }
+    return .controlAccentColor
+  }
+
+  private let title: NSTextField
+  private let icon: NSImageView
+
+  init(title: NSTextField, icon: NSImageView) {
+    self.title = title
+    self.icon = icon
+    super.init(frame: .zero)
+    NotificationCenter.default.addObserver(self, selector: #selector(updateColors),
+                                           name: .iinaAccentColorChanged, object: nil)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override var backgroundStyle: NSView.BackgroundStyle {
+    didSet { updateColors() }
+  }
+
+  @objc private func updateColors() {
+    guard backgroundStyle == .emphasized else {
+      title.textColor = .labelColor
+      icon.contentTintColor = Self.iconTint
+      return
+    }
+    var onSelection = NSColor.white
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      onSelection = NSColor.controlAccentColor.textColorOnFill
+    }
+    title.textColor = onSelection
+    icon.contentTintColor = onSelection
   }
 }
 

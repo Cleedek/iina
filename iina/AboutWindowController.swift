@@ -399,7 +399,10 @@ class AboutWindowButton: NSButton {
     if let cell = self.cell as? NSButtonCell {
       cell.backgroundColor = state == .on ? .controlAccentColor : .clear
     }
+    // Cleedek: black on light accent colours, see `NSColor.textColorOnFill`.
+    var onAccent = NSColor.white
+    effectiveAppearance.performAsCurrentDrawingAppearance { onAccent = NSColor.controlAccentColor.textColorOnFill }
     attributedTitle = NSAttributedString(string: title,
-                                         attributes: [.foregroundColor: state == .on ? NSColor.white : NSColor.labelColor])
+                                         attributes: [.foregroundColor: state == .on ? onAccent : NSColor.labelColor])
   }
 }

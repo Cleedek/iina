@@ -648,6 +648,7 @@ fileprivate class AccentColorPicker: NSStackView {
 
   @objc private func pick(_ sender: AccentColorSwatch) {
     Preference.set(sender.choice.rawValue, for: .accentColor)
+    AccentColorChoice.applyToAppKit()
     NotificationCenter.default.post(name: .iinaAccentColorChanged, object: nil)
     refresh()
   }
@@ -716,7 +717,8 @@ fileprivate class AccentColorSwatch: NSButton {
     if isSelected {
       // macOS marks the chosen accent colour with a small dot in the middle of its swatch.
       let mark = NSRect(x: dot.midX - 3, y: dot.midY - 3, width: 6, height: 6)
-      (choice == .neutral || choice == .yellow ? NSColor.black.withAlphaComponent(0.7) : NSColor.white).setFill()
+      let markColor = choice == .system ? NSColor.white : choice.color.textColorOnFill
+      (markColor == .black ? markColor.withAlphaComponent(0.7) : markColor).setFill()
       NSBezierPath(ovalIn: mark).fill()
     }
   }

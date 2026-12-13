@@ -119,6 +119,10 @@ class SidebarViewController: NSViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
 
+    // Cleedek: tabs not on screen are kept outside the window, so their switches need refreshing too.
+    NotificationCenter.default.addObserver(self, selector: #selector(refreshTabSwitches),
+                                           name: .iinaAccentColorChanged, object: nil)
+
     self.tabButtonsStackView = NSStackView()
     tabButtonsStackView.translatesAutoresizingMaskIntoConstraints = false
     tabButtonsStackView.orientation = .horizontal
@@ -143,7 +147,7 @@ class SidebarViewController: NSViewController {
       tabViewController.tabView.wantsLayer = true
     }
 
-    // Cleedek: neutral selection instead of the accent color.
+    // Cleedek: selection in the accent colour chosen in Settings (near-white by default).
     self.tabButtonsSegmentControl = AccentSegmentedControl()
     tabButtonsSegmentControl.target = self
     tabButtonsSegmentControl.action = #selector(tabBtnSegmentControlAction_(_:))
@@ -241,6 +245,11 @@ class SidebarViewController: NSViewController {
 
   func getTabView(for tab: TabType) -> SidebarPane {
     fatalError()
+  }
+
+  @objc private func refreshTabSwitches() {
+    guard let tabViewController else { return }
+    AccentColorChoice.refreshSwitches(in: tabViewController.tabViewItems.compactMap { $0.viewController?.view })
   }
 
   // MARK: - Tab switching
