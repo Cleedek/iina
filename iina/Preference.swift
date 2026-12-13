@@ -416,6 +416,8 @@ struct Preference {
     case floating = 0
     case top
     case bottom
+    /// No controller: only a thin progress line along the bottom edge of the window.
+    case minimal
 
     static var defaultValue = OSCPosition.floating
 

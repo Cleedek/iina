@@ -259,3 +259,6 @@
 
 /* Class = "NSButtonCell"; title = "Initial window size:"; ObjectID = "zOq-Em-wUe"; */
 "zOq-Em-wUe.title" = "Initial window size:";
+
+/* Class = "NSMenuItem"; title = "Minimal"; ObjectID = "mNl-Os-c3x"; */
+"mNl-Os-c3x.title" = "Minimal";

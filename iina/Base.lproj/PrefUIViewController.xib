@@ -567,6 +567,7 @@
                                 <menuItem title="Floating" state="on" id="7Dv-q2-5TV"/>
                                 <menuItem title="Top" tag="1" id="se2-DE-pJk"/>
                                 <menuItem title="Bottom" tag="2" id="0Gp-vj-UzY"/>
+                                <menuItem title="Minimal" tag="3" id="mNl-Os-c3x"/>
                             </items>
                         </menu>
                     </popUpButtonCell>

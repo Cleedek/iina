@@ -703,9 +703,12 @@ class PlayerWindowController: NSWindowController, NSWindowDelegate {
   }
 
   internal func isMouseEvent(_ event: NSEvent, inAnyOf views: [NSView?]) -> Bool {
-    return views.filter { $0 != nil }.reduce(false, { (result, view) in
-      return result || view!.isMousePoint(view!.convert(event.locationInWindow, from: nil), in: view!.bounds)
-    })
+    return views.contains { view in
+      // A view outside any window, such as an OSC fragment the minimal layout leaves detached,
+      // can not be under the mouse. Converting the point for such a view gives a meaningless result.
+      guard let view = view, view.window != nil else { return false }
+      return view.isMousePoint(view.convert(event.locationInWindow, from: nil), in: view.bounds)
+    }
   }
 
   // MARK: - Utils

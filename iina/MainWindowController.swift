@@ -440,6 +440,9 @@ class MainWindowController: PlayerWindowController {
   /** Current OSC view. */
   var currentControlBar: NSView?
 
+  /// The progress line used in place of the OSC by the minimal layout. Created the first time that layout is used.
+  private var minimalProgressBar: MinimalProgressBar?
+
   @IBOutlet weak var sideBarRightConstraint: NSLayoutConstraint!
   @IBOutlet weak var sideBarWidthConstraint: NSLayoutConstraint!
   @IBOutlet weak var bottomBarBottomConstraint: NSLayoutConstraint!
@@ -735,6 +738,29 @@ class MainWindowController: PlayerWindowController {
     }
   }
 
+  /// Add the progress line used by the minimal layout to the window, unless that was already done.
+  private func addMinimalProgressBarIfNeeded() -> MinimalProgressBar {
+    if let minimalProgressBar { return minimalProgressBar }
+    let bar = MinimalProgressBar()
+    bar.translatesAutoresizingMaskIntoConstraints = false
+    let cv = window!.contentView!
+    // Directly above the video, below everything else (sidebar, OSD, plugin overlays). The video
+    // view is added beneath all other views, so before it exists the bottom is the right place.
+    if videoView.superview === cv {
+      cv.addSubview(bar, positioned: .above, relativeTo: videoView)
+    } else {
+      cv.addSubview(bar, positioned: .below, relativeTo: nil)
+    }
+    NSLayoutConstraint.activate([
+      bar.leadingAnchor.constraint(equalTo: cv.leadingAnchor),
+      bar.trailingAnchor.constraint(equalTo: cv.trailingAnchor),
+      bar.bottomAnchor.constraint(equalTo: cv.bottomAnchor),
+      bar.heightAnchor.constraint(equalToConstant: MinimalProgressBar.height)
+    ])
+    minimalProgressBar = bar
+    return bar
+  }
+
   private func setupOSCToolbarButtons(_ buttons: [Preference.ToolBarButton]) {
     fragToolbarView.views.forEach { fragToolbarView.removeView($0) }
     for buttonType in buttons {
@@ -761,6 +787,7 @@ class MainWindowController: PlayerWindowController {
 
     // reset
     ([controlBarFloating, controlBarBottom, oscTopMainView] as [NSView]).forEach { $0.isHidden = true }
+    minimalProgressBar?.isHidden = true
     titleBarHeightConstraint.constant = TitleBarHeightNormal
 
     controlBarFloating.isDragging = false
@@ -851,6 +878,10 @@ class MainWindowController: PlayerWindowController {
       oscBottomMainView.setVisibilityPriority(.mustHold, for: fragSliderView)
       oscBottomMainView.setVisibilityPriority(.detachEarly, for: fragVolumeView)
       oscBottomMainView.setVisibilityPriority(.detachEarlier, for: fragToolbarView)
+    case .minimal:
+      // The OSC fragments stay detached: playback is controlled from the keyboard and the only
+      // control shown is a progress line that fades in and out like the OSC would.
+      currentControlBar = addMinimalProgressBarIfNeeded()
     }
 
     if currentControlBar != nil {
@@ -2934,6 +2965,10 @@ class MainWindowController: PlayerWindowController {
 
   override func updatePlayTime(withDuration duration: Bool, andProgressBar: Bool) {
     super.updatePlayTime(withDuration: duration, andProgressBar: andProgressBar)
+
+    if oscPosition == .minimal, let minimalProgressBar {
+      minimalProgressBar.doubleValue = (player.info.videoPosition / player.info.videoDuration) ?? 0
+    }
 
     if osdAnimationState == .shown, let osdLastMessage = self.osdLastMessage {
       let message: OSDMessage
