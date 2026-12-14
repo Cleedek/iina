@@ -9,7 +9,7 @@ const CAPTIONS_CS = {
   c5: { duration: 5, head: "Prohoď je jedním klikem." },
   c6: { duration: 5, head: "Vytáhni titulky z videa.", sub: "Vloženou stopu uložíš jako .srt jedním klikem." },
   c7a: { duration: 2.8, head: "Původní IINA: jeden dlouhý seznam.", soft: true },
-  c7b: { duration: 5.2, head: "U nás titulky najdeš.", sub: "Filtr podle jazyka, hledání a řazení výsledků." },
+  c7b: { duration: 5.2, head: "Tady titulky najdeš.", sub: "Filtr podle jazyka, hledání a řazení výsledků." },
   c8: { duration: 7, head: "Minimální ovládání.", sub: "Jen tenká linka průběhu. Zbytek ovládáš klávesnicí." },
 };
 
