@@ -5,7 +5,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 const here = import.meta.dirname;
-const DURATION = 50, SR = 48000, N = Math.ceil(SR * DURATION);
+const DURATION = 66, SR = 48000, N = Math.ceil(SR * DURATION);
 const music = [new Float32Array(N), new Float32Array(N)];
 const sfx = [new Float32Array(N), new Float32Array(N)];
 const TAU = Math.PI * 2;
@@ -142,10 +142,10 @@ const snare = (t, g = 1) => { const h = hp(900), l = lp(6000); add(music, t, 0.2
 
 // ---------- arrangement ----------
 const B = 0.5, BAR = 2;
-const CUTS = [8, 15, 21, 28, 33];                 // cuts between the six clips
-const CLICKS = [4.32, 11.2, 16.2, 24.97, 29.26, 33.63, 36.05];  // the cursor's clicks (clips.html CLICKS + 4 s)
+const CUTS = [8, 15, 21, 28, 33, 39, 41.8, 47];   // cuts between the clips
+const CLICKS = [4.32, 11.2, 16.2, 24.97, 29.01, 30.69, 33.70, 36.34, 42.6, 44.3, 45.6, 48.8, 50.3];  // the cursor's clicks (clips.html CLICKS + 4 s)
 const CHORDS = [[45, [57, 60, 64, 69]], [41, [57, 60, 65, 69]], [48, [55, 60, 64, 67]], [43, [55, 59, 62, 67]]];
-const DROP = 4, GRID = 38, END = 46;
+const DROP = 4, GRID = 54, END = 62;
 const brk = (t) => t >= GRID - B && t < GRID;    // one silent beat right before the feature list
 
 for (let bar = 0; bar * BAR < END; bar++) {

@@ -95,12 +95,7 @@
   #grid .content { position: absolute; inset: 0; z-index: 1; display: grid; grid-template-columns: 560px 1fr; align-items: start; padding: 0 140px; align-content: center; }
   #grid h2 { font-size: 104px; font-weight: 700; letter-spacing: -0.035em; line-height: 0.95; margin-top: 18px; animation: rise 0.9s var(--enter) 0.1s both; }
   .list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 80px; }
-  .item { position: relative; padding: 30px 0 34px; }
-  .item::before {
-    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255,255,255,0.16);
-    transform-origin: left; animation: line 0.9s var(--enter) both; animation-delay: inherit;
-  }
-  @keyframes line { from { transform: scaleX(0); } to { transform: none; } }
+  .item { position: relative; padding: 26px 0 30px; }
   .item .row { display: flex; align-items: center; gap: 16px; animation: rise 0.8s var(--enter) both; animation-delay: inherit; }
   .item svg { width: 30px; height: 30px; color: #8fb0ff; stroke-width: 1.75; flex: none; }
   .item h3 { font-size: 32px; font-weight: 650; letter-spacing: -0.015em; }
@@ -131,7 +126,7 @@
 
 <section class="scene stage" id="grid" data-duration="8">
   <div class="content">
-    <div class="lead"><h2>A taky…</h2><p class="base">Postaveno na nejnovější IINA z&nbsp;prosince 2026. Naše funkce jsou převedené do jejího nového vzhledu.</p></div>
+    <div class="lead"><h2 data-t="more">A taky…</h2><p class="base" data-t="base">Postaveno na nejnovější IINA z&nbsp;prosince 2026. Naše funkce jsou převedené do jejího nového vzhledu.</p></div>
     <div class="list"></div>
   </div>
   <div class="veil"></div>
@@ -144,7 +139,7 @@
     <div class="edition">Cleedek edition</div>
     <div class="url gradient-text">cleedek.com</div>
   </div>
-  <div class="credit">Film v ukázkách: "Charge" © Blender Foundation, studio.blender.org, licence CC BY 4.0. Upraveno: střih, bez zvuku, vlastní titulky.</div>
+  <div class="credit" data-t="credit">Film v ukázkách: "Charge" © Blender Foundation, studio.blender.org, licence CC BY 4.0. Upraveno: střih, bez zvuku, vlastní titulky.</div>
   <div class="veil"></div>
 </section>
 
@@ -158,16 +153,34 @@
 <script src="backdrop.js"></script>
 <script>
   // Texts live here (captions are in captions.js): edit them and run `node render.mjs` again.
-  const FEATURES = [
+  const FEATURES_CS = [
     ["languages", "Chytré jazyky", "Pozná vn, cz i Vietnamese v názvu souboru."],
     ["pin", "Titulky se nepotkají", "Při dvojích titulcích drží každé své místo, nahoře nebo dole."],
     ["bookmark", "Předvolby titulků", "Ulož si vzhled i to, které titulky vidíš."],
     ["palette", "Barva zvýraznění", "Neutrální, systémová nebo barva podle tebe."],
     ["file-down", "Titulky k filmu", "Stažené titulky se uloží vedle videa."],
-    ["list-filter", "Online titulky po svém", "Filtr jazyka a řazení výsledků."],
     ["clapperboard", "Vlastní intro seriálu", "Jednou nastavíš začátek a konec intra a platí pro všechny díly."],
     ["volume-2", "Přichytávání hlasitosti", "Snadno trefíš přesně 100 %."],
   ];
+  const FEATURES_EN = [
+    ["languages", "Smart languages", "Reads vn, cz or Vietnamese in the file name."],
+    ["pin", "Subtitles never collide", "With dual subtitles, each keeps its own place, top or bottom."],
+    ["bookmark", "Subtitle presets", "Save the look and which subtitles you see."],
+    ["palette", "Accent color", "Neutral, system, or a color you pick."],
+    ["file-down", "Subtitles next to the film", "Downloaded subtitles are saved beside the video."],
+    ["clapperboard", "Custom series intro", "Set the intro's start and end once, it works for every episode."],
+    ["volume-2", "Volume snapping", "Hit exactly 100 % with ease."],
+  ];
+  const TEXT_EN = {
+    more: "And also…",
+    base: "Built on the latest IINA from December 2026. Our features are moved into its new look.",
+    credit: 'Film in the demos: "Charge" © Blender Foundation, studio.blender.org, license CC BY 4.0. Changes: cut, muted, custom subtitles.',
+  };
+  const FEATURES = LANG === "en" ? FEATURES_EN : FEATURES_CS;
+  if (LANG === "en") {
+    document.documentElement.lang = "en";
+    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = TEXT_EN[el.dataset.t]; });
+  }
 
   const params = new URLSearchParams(location.search);
   const name = params.get("scene") || "intro";

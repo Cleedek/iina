@@ -10,7 +10,9 @@ const FPS = 60;
 const W = 1920, H = 1080;
 const root = resolve(import.meta.dirname);
 const page_url = `file://${root}/graphics/trailer.html`;
-const out = `${root}/out`;
+// LANG=en renders the English texts into out/en/ (intro has no words, so it is shared).
+const LANG = process.env.LANG_TRAILER === "en" ? "en" : "cs";
+const out = LANG === "en" ? `${root}/out/en` : `${root}/out`;
 mkdirSync(out, { recursive: true });
 
 // name, output file, transparent?
@@ -48,7 +50,7 @@ const page = await browser.newPage();
 await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
 
 async function open(query) {
-  await page.goto(`${page_url}?render=1&${query}`, { waitUntil: "networkidle0" });
+  await page.goto(`${page_url}?render=1&lang=${LANG}&${query}`, { waitUntil: "networkidle0" });
   await page.evaluate(() => window.ready);
 }
 
@@ -75,6 +77,9 @@ for (const [name, file, alpha] of SCENES) {
   }
   console.log(`${file}: ${total} frames`);
 }
+
+// The animatic is a Czech-only planning aid.
+if (LANG === "en") { await browser.close(); process.exit(0); }
 
 // Animatic: intro, placeholder slates with captions on top, grid, outro.
 const parts = [];

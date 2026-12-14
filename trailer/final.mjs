@@ -6,7 +6,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+// LANG_TRAILER=en makes the English cut (out/trailer-en.mp4), using out/en/ for the feature list and outro.
+const LANG = process.env.LANG_TRAILER === "en" ? "en" : "cs";
 const FPS = 60, root = resolve(import.meta.dirname), out = `${root}/out`;
+const sfx = LANG === "en" ? "-en" : "";
 const ff = (args) => execFileSync("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", ...args], { stdio: "inherit" });
 // A fresh browser every CHUNK frames: one long session runs out of memory on the recorded frames and stalls.
 const CHUNK = 250;
@@ -20,7 +23,7 @@ async function launch() {
   page = await browser.newPage();
   await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
   page.on("pageerror", (e) => console.error("page error:", e.message));
-  await page.goto(`file://${root}/graphics/clips.html?render=1`, { waitUntil: "networkidle0" });
+  await page.goto(`file://${root}/graphics/clips.html?render=1&lang=${LANG}`, { waitUntil: "networkidle0" });
   await page.evaluate(() => window.ready);
 }
 await launch();
@@ -38,7 +41,7 @@ if (mode === "stills") {
 
 // Render the clips scene straight into ffmpeg.
 const total = Math.round((await page.evaluate(() => window.sceneDuration)) * FPS);
-const tmp = `${root}/frames/final`;
+const tmp = `${root}/frames/final${sfx}`;
 const first = Number(process.env.FROM || 0);   // FROM=n resumes after a crash
 if (!first) { rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true }); }
 for (let i = first; i < total; i++) {
@@ -49,14 +52,14 @@ for (let i = first; i < total; i++) {
 }
 await browser.close();
 const enc = ["-r", String(FPS), "-c:v", "libx264", "-preset", "slow", "-tune", "grain", "-crf", "14", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"];
-ff(["-framerate", String(FPS), "-i", `${tmp}/%05d.jpg`, "-vf", "noise=alls=3:allf=t", ...enc, `${out}/clips.mp4`]);  // grain against banding
+ff(["-framerate", String(FPS), "-i", `${tmp}/%05d.jpg`, "-vf", "noise=alls=3:allf=t", ...enc, `${out}/clips${sfx}.mp4`]);  // grain against banding
 
 // Join: intro, clips, feature list, outro. Re-encode each part the same way, then concatenate.
-const parts = ["01-intro.mp4", "clips.mp4", "08-grid.mp4", "09-outro.mp4"].map((f, i) => {
+const parts = ["01-intro.mp4", `clips${sfx}.mp4`, `${LANG === "en" ? "en/" : ""}08-grid.mp4`, `${LANG === "en" ? "en/" : ""}09-outro.mp4`].map((f, i) => {
   const p = `${tmp}/part${i}.mp4`;
   ff(["-i", `${out}/${f}`, "-an", ...enc, p]);
   return p;
 });
 writeFileSync(`${tmp}/list.txt`, parts.map((p) => `file '${p}'`).join("\n"));
-ff(["-f", "concat", "-safe", "0", "-i", `${tmp}/list.txt`, "-c", "copy", "-movflags", "+faststart", `${out}/trailer.mp4`]);
-console.log("trailer.mp4 done");
+ff(["-f", "concat", "-safe", "0", "-i", `${tmp}/list.txt`, "-c", "copy", "-movflags", "+faststart", `${out}/trailer${sfx}.mp4`]);
+console.log(`trailer${sfx}.mp4 done`);
