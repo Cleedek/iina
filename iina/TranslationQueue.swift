@@ -120,6 +120,33 @@ final class TranslationQueue: ObservableObject {
     kick()
   }
 
+  /// Carries on with the files left from last time. Called when IINA has launched.
+  static func resumeSavedWork() async {
+    let file = fileURL
+    guard await Task.detached(operation: { hasUnfinishedWork(in: file) }).value else { return }
+    // The translator has to answer first. A local server that isn't running, or a Mac that isn't online yet, would turn
+    // every waiting file into an error. They then wait until the queue or the translate menu is opened.
+    do {
+      let engine = TranslationEngine.current
+      if engine == .google {
+        _ = try await SubtitleTranslator.googleTranslateAll(["Hello"], to: SubtitleTranslator.targetLanguage)
+      } else {
+        _ = try await LanguageModelClient.listModels(engine)
+      }
+    } catch {
+      Logger.log("The translation queue waits: \(error.localizedDescription)", level: .warning)
+      return
+    }
+    _ = shared
+  }
+
+  nonisolated static func hasUnfinishedWork(in file: URL) -> Bool {
+    guard let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode(Stored.self, from: data) else {
+      return false
+    }
+    return !stored.paused && stored.jobs.contains { $0.status == .waiting || $0.status == .running }
+  }
+
   private func save() {
     let stored = Stored(jobs: jobs.filter { !$0.isLive }, paused: paused)
     do {
@@ -636,7 +663,8 @@ final class TranslationQueue: ObservableObject {
   nonisolated static func sidecarURL(for original: URL, lang: String) -> URL {
     var base = original.deletingPathExtension()
     let suffix = base.pathExtension.lowercased()
-    if !suffix.isEmpty && (ISO639Helper.dictionary[suffix] != nil || SubtitleTranslator.languages.contains { $0.code.lowercased() == suffix }) {
+    // Only a subtitle file is named after its language: "Dr.No.mkv" isn't a Norwegian "Dr".
+    if subtitleExtensions.contains(original.pathExtension.lowercased()) && !suffix.isEmpty && (ISO639Helper.dictionary[suffix] != nil || SubtitleTranslator.languages.contains { $0.code.lowercased() == suffix }) {
       base = base.deletingPathExtension()
     }
     return base.deletingLastPathComponent().appendingPathComponent("\(base.lastPathComponent).\(lang).translated.srt")

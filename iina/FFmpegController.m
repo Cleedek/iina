@@ -553,6 +553,12 @@ static NSError *subtitleError(NSString *message) {
     }
     av_packet_unref(packet);
   }
+  // The loop also ends when the file can't be read any further, for example when its drive was disconnected. That must
+  // not pass for the end of the subtitles. (Damaged data is not a read error: what can be read of it still counts.)
+  if (pFormatCtx->pb != NULL && pFormatCtx->pb->error < 0 && pFormatCtx->pb->error != AVERROR_EOF) {
+    LOG_ERROR(@"Reading subtitles of %@ stopped early: %s (%d)", file, av_err2str(pFormatCtx->pb->error), pFormatCtx->pb->error);
+    failure = @"The file could not be read to the end. Check that its drive is still connected.";
+  }
 
 end:
   if (failure && error) *error = subtitleError(failure);

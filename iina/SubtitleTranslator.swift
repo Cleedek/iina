@@ -226,7 +226,8 @@ class SubtitleTranslator {
         guard let comma = text.firstIndex(of: ",") else { break }
         text = text[text.index(after: comma)...]
       }
-      var s = String(text)
+      // Shapes drawn with {\p1}…{\p0} are coordinates ("m 0 0 l 100 0"), not text.
+      var s = text.replacingOccurrences(of: #"\{[^}]*\\p[1-9][^}]*\}[\s\S]*?(?=\{[^}]*\\p0[^}]*\}|\z)"#, with: "", options: .regularExpression)
       for (tag, html) in [("\\i1", "<i>"), ("\\i0", "</i>"), ("\\b1", "<b>"), ("\\b0", "</b>")] {
         s = s.replacingOccurrences(of: "{\(tag)}", with: html)
       }

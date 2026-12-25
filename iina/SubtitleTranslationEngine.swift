@@ -123,8 +123,8 @@ enum TranslationEngine: String, CaseIterable {
   }
 
   var requestTimeout: TimeInterval {
-    // A local model may first need to load into memory, and a slow Mac takes a while for a chunk.
-    self == .local ? 300 : 120
+    // A local model may first need to load into memory, and a slow Mac takes a while for a chunk. Claude may think first.
+    self == .local || self == .anthropic ? 300 : 120
   }
 }
 
@@ -268,7 +268,8 @@ enum LanguageModelClient {
       var body: [String: Any] = ["model": model]
       if engine == .anthropic {
         request = try makeRequest(engine, path: "/messages")
-        body["max_tokens"] = 8192
+        // Current Claude models think before they answer, and that counts towards the limit.
+        body["max_tokens"] = 20_000
         body["system"] = system
         body["messages"] = [["role": "user", "content": user]]
       } else {
@@ -298,19 +299,7 @@ enum LanguageModelClient {
 
       let reply = try await send(request, engine: engine)
       if reply.status == 200 {
-        let json = reply.json as? [String: Any]
-        let text: String?
-        if engine == .anthropic {
-          text = (json?["content"] as? [[String: Any]])?
-            .compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined()
-        } else {
-          text = ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
-        }
-        guard let text else {
-          throw TranslationServiceError("\(engine.name) sent back an unexpected answer.", unusableAnswer: true)
-        }
-        // Reasoning models served locally may include their thinking in the answer.
-        return text.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
+        return try answer(in: reply.json, from: engine)
       }
 
       let said = reply.message
@@ -319,7 +308,7 @@ enum LanguageModelClient {
       // credit left ("billing"): waiting won't help.
       if (reply.status == 429 || reply.status == 529) && attempt < 4 && !said.contains("limit: 0")
           && !(engine == .openai && said.range(of: "billing", options: .caseInsensitive) != nil) {
-        try await Task.sleep(nanoseconds: UInt64(min(reply.retryAfter ?? 20, 60) * 1_000_000_000))
+        try await Task.sleep(nanoseconds: UInt64(reply.retryAfter * 1_000_000_000))
         continue
       }
       if reply.status == 400, let current = effort,
@@ -345,6 +334,36 @@ enum LanguageModelClient {
     fatalError("unreachable")
   }
 
+  /// The text of a chat answer.
+  static func answer(in reply: Any?, from engine: TranslationEngine) throws -> String {
+    let json = reply as? [String: Any]
+    let text: String?, wasCutOff: Bool
+    if engine == .anthropic {
+      text = (json?["content"] as? [[String: Any]])?
+        .compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined()
+      wasCutOff = json?["stop_reason"] as? String == "max_tokens"
+    } else {
+      let choice = (json?["choices"] as? [[String: Any]])?.first
+      text = (choice?["message"] as? [String: Any])?["content"] as? String
+      wasCutOff = choice?["finish_reason"] as? String == "length"
+    }
+    if wasCutOff {
+      throw TranslationServiceError("\(engine.name) ran out of room before the end of its answer.", unusableAnswer: true)
+    }
+    guard let text else {
+      throw TranslationServiceError("\(engine.name) sent back an unexpected answer.", unusableAnswer: true)
+    }
+    // Reasoning models served locally may include their thinking in the answer.
+    return text.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
+  }
+
+  /// How long to wait before asking a busy service again: what its Retry-After header says, up to a minute, or 20
+  /// seconds when it doesn't say or makes no sense.
+  static func retryDelay(_ header: String?) -> Double {
+    guard let seconds = header.flatMap(Double.init), seconds >= 0 else { return 20 }
+    return min(seconds, 60)
+  }
+
   private static func makeRequest(_ engine: TranslationEngine, path: String) throws -> URLRequest {
     guard let url = URL(string: engine.baseURL + path), url.scheme?.hasPrefix("http") == true else {
       throw TranslationServiceError("The server address \"\(engine.baseURL)\" isn't a valid web address.")
@@ -368,7 +387,7 @@ enum LanguageModelClient {
     let json: Any?
     /// What the server said went wrong, or the standard text for the status.
     let message: String
-    let retryAfter: Double?
+    let retryAfter: Double
   }
 
   private static func send(_ request: URLRequest, engine: TranslationEngine) async throws -> Reply {
@@ -394,7 +413,7 @@ enum LanguageModelClient {
     let error = dict?["error"]
     let said = ((error as? [String: Any])?["message"] as? String) ?? (error as? String)
     let message = String((said ?? HTTPURLResponse.localizedString(forStatusCode: status)).prefix(300))
-    let retryAfter = (http?.value(forHTTPHeaderField: "Retry-After")).flatMap(Double.init)
+    let retryAfter = retryDelay(http?.value(forHTTPHeaderField: "Retry-After"))
     return Reply(status: status, json: json, message: message, retryAfter: retryAfter)
   }
 

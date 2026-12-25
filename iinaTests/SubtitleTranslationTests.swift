@@ -273,6 +273,73 @@ final class SubtitleTranslationTests: XCTestCase {
     XCTAssertEqual(FakeServices.hosts.count, 1, "Only the second section is asked for")
   }
 
+  // MARK: - Smaller bugs
+
+  func testSidecarNamesKeepTheWholeVideoName() {
+    let names = ["Dr.No.mkv": "Dr.No.cs.translated.srt", "Movie.mkv": "Movie.cs.translated.srt",
+                 "Movie.en.srt": "Movie.cs.translated.srt", "Dr.No.en.srt": "Dr.No.cs.translated.srt"]
+    for (original, expected) in names {
+      let url = folder.appendingPathComponent(original)
+      XCTAssertEqual(TranslationQueue.sidecarURL(for: url, lang: "cs").lastPathComponent, expected)
+    }
+  }
+
+  func testRetryDelayAcceptsAnyHeader() {
+    let delays: [String?: Double] = [nil: 20, "5": 5, "0": 0, "3600": 60, "-1": 20, "nan": 20, "inf": 60, "-inf": 20,
+                                     "Wed, 21 Oct 2026 07:28:00 GMT": 20]
+    for (header, expected) in delays {
+      XCTAssertEqual(LanguageModelClient.retryDelay(header), expected, header ?? "no header")
+    }
+  }
+
+  func testDrawnShapesAreNotText() {
+    let clean = { (text: String) in SubtitleTranslator.cleanAss("0,0,Default,,0,0,0,," + text) }
+    XCTAssertEqual(clean(#"{\p1}m 0 0 l 100 0 100 50{\p0}"#), "")
+    XCTAssertEqual(clean(#"{\an7\pos(10,20)\p4\c&HFFFFFF&}m 0 0 l 100 0"#), "")
+    XCTAssertEqual(clean(#"{\p1}m 0 0{\c&H00&} l 1 1{\p0}Shop sign"#), "Shop sign")
+    XCTAssertEqual(clean(#"Before {\p1}m 0 0 l 5 5{\p0}after"#), "Before after")
+    XCTAssertEqual(clean(#"{\pos(10,20)}Hello {\i1}there{\i0}"#), "Hello <i>there</i>")
+  }
+
+  func testAFileThatCannotBeReadToTheEndIsAnError() throws {
+    let text = Data(srt(numbered(50)).utf8)
+    let whole = try OneFileServer(text, sending: text.count)
+    let cues = try FFmpegController.readTextSubtitles(fromFile: whole.address, streamOrdinal: 0, charEncoding: nil, subtractStartTime: false)
+    XCTAssertEqual(cues.count, 50)
+    let half = try OneFileServer(text, sending: text.count / 2)
+    XCTAssertThrowsError(try FFmpegController.readTextSubtitles(fromFile: half.address, streamOrdinal: 0, charEncoding: nil, subtractStartTime: false)) {
+      XCTAssertTrue($0.localizedDescription.contains("read to the end"), $0.localizedDescription)
+    }
+  }
+
+  func testAnswersThatWereCutOffAreNotUsed() throws {
+    let claude: (String) -> [String: Any] = { ["stop_reason": $0, "content": [["type": "thinking", "thinking": "Hm"], ["type": "text", "text": "Hi"]]] }
+    XCTAssertEqual(try LanguageModelClient.answer(in: claude("end_turn"), from: .anthropic), "Hi")
+    XCTAssertThrowsError(try LanguageModelClient.answer(in: claude("max_tokens"), from: .anthropic))
+    let openAI: (String) -> [String: Any] = { ["choices": [["finish_reason": $0, "message": ["content": "Hi"]] as [String: Any]]] }
+    XCTAssertEqual(try LanguageModelClient.answer(in: openAI("stop"), from: .openai), "Hi")
+    XCTAssertThrowsError(try LanguageModelClient.answer(in: openAI("length"), from: .openai)) {
+      XCTAssertTrue(($0 as? TranslationServiceError)?.isUnusableAnswer == true)
+    }
+  }
+
+  func testUnfinishedWorkIsFoundAtLaunch() throws {
+    let job = TranslationJob(id: UUID(), name: "Movie", sourceKey: "key", lang: "cs")
+    func saved(_ status: String, paused: Bool) throws -> URL {
+      var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])
+      json["status"] = status
+      let url = folder.appendingPathComponent("queue.json")
+      try JSONSerialization.data(withJSONObject: ["jobs": [json], "paused": paused]).write(to: url)
+      return url
+    }
+    XCTAssertTrue(TranslationQueue.hasUnfinishedWork(in: try saved("waiting", paused: false)))
+    XCTAssertTrue(TranslationQueue.hasUnfinishedWork(in: try saved("running", paused: false)))
+    XCTAssertFalse(TranslationQueue.hasUnfinishedWork(in: try saved("waiting", paused: true)))
+    XCTAssertFalse(TranslationQueue.hasUnfinishedWork(in: try saved("done", paused: false)))
+    XCTAssertFalse(TranslationQueue.hasUnfinishedWork(in: try saved("error", paused: false)))
+    XCTAssertFalse(TranslationQueue.hasUnfinishedWork(in: folder.appendingPathComponent("missing.json")))
+  }
+
   func testAQueueSavedByAnOlderVersionStillLoads() throws {
     let job = TranslationJob(id: UUID(), name: "Movie", sourceKey: "key", lang: "cs")
     var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])

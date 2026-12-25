@@ -7,6 +7,7 @@
 //
 
 import Cocoa
+import Network
 import XCTest
 
 // MARK: - App stand-ins
@@ -226,4 +227,30 @@ final class FakeServices: URLProtocol {
     while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { data.append(buffer, count: count) }
     return data
   }
+}
+
+/// Serves one file on this Mac and can hang up early, like a drive that is disconnected while a file is read.
+final class OneFileServer {
+  private let listener: NWListener
+  var address: String { "http://127.0.0.1:\(listener.port!.rawValue)/file.srt" }
+
+  init(_ data: Data, sending count: Int) throws {
+    let parameters = NWParameters.tcp
+    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    listener = try NWListener(using: parameters)
+    let ready = DispatchSemaphore(value: 0)
+    listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: .global())
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(data.count)\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(head.utf8) + data.prefix(count), isComplete: true,
+                        completion: .contentProcessed { _ in connection.cancel() })
+      }
+    }
+    listener.start(queue: .global())
+    guard ready.wait(timeout: .now() + 5) == .success else { throw CancellationError() }
+  }
+
+  deinit { listener.cancel() }
 }
