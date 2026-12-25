@@ -236,8 +236,10 @@ struct Preference {
     static let subTranslateModels = Key("subTranslateModels")
     /// Where a translation is shown: primary, secondary or replace.
     static let subTranslatePlacement = Key("subTranslatePlacement")
-    /// With a language model: show Google Translate's version while the model works, and fill in lines it leaves out.
+    /// With a cloud language model: show Google Translate's version while the model works, and fill in lines it leaves out.
     static let subTranslateGoogleHelp = Key("subTranslateGoogleHelp")
+    /// The same for the local model. Off unless switched on, because it sends the subtitles to Google.
+    static let subTranslateLocalGoogleHelp = Key("subTranslateLocalGoogleHelp")
     /// Files from the translation queue also get their translation saved next to them.
     static let subTranslateSaveNextToOriginal = Key("subTranslateSaveNextToOriginal")
     static let legacyOnlineSubSource = Key("onlineSubSource")
@@ -980,6 +982,7 @@ struct Preference {
     .subTranslateModels: [String: String](),
     .subTranslatePlacement: "primary",
     .subTranslateGoogleHelp: true,
+    .subTranslateLocalGoogleHelp: false,
     .subTranslateSaveNextToOriginal: true,
     .legacyOnlineSubSource: 1, /* openSub */
     .onlineSubProvider: OnlineSubtitle.Providers.openSub.id,

@@ -43,7 +43,8 @@ enum TranslationEngine: String, CaseIterable {
     case .google:
       return "Free and fast, nothing to set up. Each line is translated on its own, so the wording can be stiff."
     case .local:
-      return "A model on this Mac, such as Gemma 3 in Ollama or LM Studio: free and private, but slower. A film takes a while; it reads the whole film first to work out who is who, then translates 30 lines at a time."
+      return "A model on this Mac, such as Gemma 3 in Ollama or LM Studio: free\(googleHelps ? "" : " and private"), but slower. A film takes a while; it reads the whole film first to work out who is who, then translates 30 lines at a time."
+        + (googleHelps ? " Google Translate helps, so the subtitles are also sent to Google." : "")
     case .gemini:
       return "Translates with the whole scene in mind. Uses your API key from Google AI Studio (aistudio.google.com), which has a free tier."
     case .anthropic:
@@ -66,6 +67,17 @@ enum TranslationEngine: String, CaseIterable {
 
   var isLanguageModel: Bool { self != .google }
   var needsKey: Bool { self == .gemini || self == .anthropic || self == .openai }
+
+  /// Whether Google Translate may show a quick version first and fill in the lines a model leaves out. Kept apart for the
+  /// local model, where it is off by default: people choose that one so nothing leaves the Mac.
+  var googleHelps: Bool {
+    get { self == .google || Preference.bool(for: googleHelpKey) }
+    nonmutating set { Preference.set(newValue, for: googleHelpKey) }
+  }
+
+  private var googleHelpKey: Preference.Key {
+    self == .local ? .subTranslateLocalGoogleHelp : .subTranslateGoogleHelp
+  }
 
   static let defaultLocalURL = "http://localhost:11434/v1"
 
@@ -143,9 +155,13 @@ enum TranslationPlacement: String, CaseIterable {
 struct TranslationServiceError: LocalizedError {
   let errorDescription: String?
   let isTemporary: Bool
-  init(_ message: String, temporary: Bool = false) {
+  /// The service answered, but not with a translation, for example because the model refused these lines. Other lines of
+  /// the same file can still work.
+  let isUnusableAnswer: Bool
+  init(_ message: String, temporary: Bool = false, unusableAnswer: Bool = false) {
     errorDescription = message
     isTemporary = temporary
+    isUnusableAnswer = unusableAnswer
   }
 }
 
@@ -290,7 +306,9 @@ enum LanguageModelClient {
         } else {
           text = ((json?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
         }
-        guard let text else { throw TranslationServiceError("\(engine.name) sent back an unexpected answer.") }
+        guard let text else {
+          throw TranslationServiceError("\(engine.name) sent back an unexpected answer.", unusableAnswer: true)
+        }
         // Reasoning models served locally may include their thinking in the answer.
         return text.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
       }
@@ -435,6 +453,9 @@ enum LanguageModelTranslator {
       .map(String.init).joined().lowercased()
   }
 
+  /// Whether a line has anything to translate (not only ♪ or …).
+  static func hasWords(_ html: String) -> Bool { !bare(html).isEmpty }
+
   /// Translates one chunk of lines. A line the model left out comes back as "" (the caller keeps another version).
   ///
   /// Subtitle lines are often halves of a sentence, and a model given a plain list merges them. So lines go numbered,
@@ -468,11 +489,17 @@ enum LanguageModelTranslator {
     var best: [String] = []
     let filled = { (texts: [String]) in texts.filter { !$0.isEmpty }.count }
     for _ in 0..<2 where Double(filled(best)) < Double(lines.count) * 0.8 {
-      if let texts = try await ask(lines, before: before), filled(texts) > filled(best) { best = texts }
+      do {
+        if let texts = try await ask(lines, before: before), filled(texts) > filled(best) { best = texts }
+      } catch let error as TranslationServiceError where error.isUnusableAnswer {
+        // Ask once more, or go on with what the first answer had.
+      }
     }
-    guard filled(best) > 0 else { throw TranslationServiceError("\(model) didn't send back the translated lines.") }
+    guard filled(best) > 0 else {
+      throw TranslationServiceError("\(model) didn't send back the translated lines.", unusableAnswer: true)
+    }
     // A few lines left out: one short request for just those. A line with no words in it (♪, …) isn't worth one.
-    let missing = lines.indices.filter { best[$0].isEmpty && !bare(lines[$0]).isEmpty }
+    let missing = lines.indices.filter { best[$0].isEmpty && hasWords(lines[$0]) }
     if let first = missing.first {
       let again = try? await ask(missing.map { lines[$0] }, before: Array(lines[max(0, first - contextLines)..<first]))
       if Task.isCancelled { throw CancellationError() }

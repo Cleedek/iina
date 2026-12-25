@@ -74,8 +74,7 @@ final class SubtitleTranslationSettingsView: NSView {
 
     googleHelpCheckbox.target = self
     googleHelpCheckbox.action = #selector(googleHelpChanged)
-    googleHelpCheckbox.state = Preference.bool(for: .subTranslateGoogleHelp) ? .on : .off
-    googleHelpCheckbox.toolTip = "Google's version shows over the video while the model works, and fills in lines the model leaves out. Turn off to keep everything on this Mac."
+    googleHelpCheckbox.toolTip = "Google's version shows over the video while the model works, and fills in lines the model leaves out. The subtitles are sent to Google for this."
     queueButton.bezelStyle = .rounded
     queueButton.target = self
     queueButton.action = #selector(openQueue)
@@ -172,7 +171,8 @@ final class SubtitleTranslationSettingsView: NSView {
   }
 
   @objc private func googleHelpChanged() {
-    Preference.set(googleHelpCheckbox.state == .on, for: .subTranslateGoogleHelp)
+    engine.googleHelps = googleHelpCheckbox.state == .on
+    helpLabel.stringValue = help(for: engine)
   }
 
   @objc private func openQueue() {
@@ -228,6 +228,7 @@ final class SubtitleTranslationSettingsView: NSView {
     modelComboBox.removeAllItems()
     modelComboBox.stringValue = engine.model
     modelComboBox.placeholderString = "Automatic"
+    googleHelpCheckbox.state = engine.googleHelps ? .on : .off
     helpLabel.stringValue = help(for: engine)
     setStatus("")
     if loadModels { refreshModels() }

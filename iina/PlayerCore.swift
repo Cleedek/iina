@@ -2232,15 +2232,15 @@ class PlayerCore: NSObject {
     if info.justOpenedFile && !info.subTracks.isEmpty {
       let preferredLangs = Preference.string(for: .subLang)?
         .split(separator: ",")
-        .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? []
+        .map { ISO639Helper.canonicalLanguage($0.trimmingCharacters(in: .whitespaces)) } ?? []
 
       let bestMatch: MPVTrack? = info.$subTracks.withLock { tracks in
         let availableTracks = tracks.filter { $0.id != 0 }
         if availableTracks.isEmpty { return nil }
 
         return availableTracks.sorted { (t1, t2) -> Bool in
-          let l1 = t1.lang?.lowercased() ?? ""
-          let l2 = t2.lang?.lowercased() ?? ""
+          let l1 = ISO639Helper.canonicalLanguage(t1.lang ?? "")
+          let l2 = ISO639Helper.canonicalLanguage(t2.lang ?? "")
           let i1 = preferredLangs.firstIndex(of: l1) ?? 999
           let i2 = preferredLangs.firstIndex(of: l2) ?? 999
           if i1 != i2 { return i1 < i2 }

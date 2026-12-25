@@ -33,7 +33,22 @@ class ISO639Helper {
   }()
 
   static let dictionary: [String: String] = {
-    let filePath = Bundle.main.path(forResource: "ISO639", ofType: "strings")!
+    let filePath = Bundle(for: ISO639Helper.self).path(forResource: "ISO639", ofType: "strings")!
     return NSDictionary(contentsOfFile: filePath) as! [String : String]
   }()
+
+  /// Country codes often used in subtitle file names in place of the language code ("Movie.vn.srt").
+  /// None of them is an ISO 639 language code, so mapping them can't hide a real language.
+  private static let languageCodeAliases = [
+    "vn": "vi", "cz": "cs", "jp": "ja", "cn": "zh", "gr": "el", "ua": "uk", "dk": "da",
+  ]
+
+  /// One spelling per language so "vi", "vie" and "vn" all compare equal: the English language name from
+  /// ISO639.strings, or the lowercased input when the code is unknown.
+  static func canonicalLanguage(_ code: String) -> String {
+    let lowercased = code.lowercased()
+    let aliased = languageCodeAliases[lowercased] ?? lowercased
+    guard let name = dictionary[aliased]?.split(separator: ";").first else { return aliased }
+    return name.trimmingCharacters(in: .whitespaces).lowercased()
+  }
 }

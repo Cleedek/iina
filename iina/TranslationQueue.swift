@@ -35,6 +35,10 @@ struct TranslationJob: Codable, Identifiable, Equatable {
   var status: Status = .waiting
   var error = ""
   var model = ""
+  /// The translator the lines done so far come from (`TranslationEngine`), together with `model`.
+  var engine: String?
+  /// How many lines stayed in the original language because the model left them out.
+  var untranslated: Int?
   var outputPath: String?
   /// Shown while a failed request waits to be asked again. Not saved.
   var retry = ""
@@ -43,12 +47,30 @@ struct TranslationJob: Codable, Identifiable, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case id, name, videoPath, subtitlePath, streamOrdinal, sourceKey, lang, cues, out, chunks, sheet, status, error,
-         model, outputPath
+         model, engine, untranslated, outputPath
   }
 
   var linesDone: Int {
     if status == .done { return cues.count }
     return chunks.reduce(0) { $0 + min(LanguageModelTranslator.chunkLines, cues.count - $1) }
+  }
+
+  /// Forgets the lines another translator did: one file never mixes two of them.
+  mutating func use(_ engine: TranslationEngine, model: String) {
+    if self.model != model || (self.engine ?? engine.rawValue) != engine.rawValue {
+      out = Array(repeating: nil, count: cues.count)
+      chunks = []
+      sheet = nil
+    }
+    self.engine = engine.rawValue
+    self.model = model
+  }
+
+  /// The chunks the model gave nothing for are asked again.
+  mutating func forgetEmptyChunks() {
+    chunks.removeAll { start in
+      out[start..<min(start + LanguageModelTranslator.chunkLines, out.count)].allSatisfy { $0 == nil }
+    }
   }
 
   var progress: Double { cues.isEmpty ? 0 : Double(linesDone) / Double(cues.count) }
@@ -166,7 +188,11 @@ final class TranslationQueue: ObservableObject {
       for url in files {
         do {
           var job = try await Task.detached { try Self.makeJob(url, lang: lang, preferred: preferred) }.value
-          if jobs.contains(where: { $0.sourceKey == job.sourceKey && $0.lang == job.lang && $0.status != .done }) { continue }
+          if let same = jobs.first(where: { $0.sourceKey == job.sourceKey && $0.lang == job.lang && $0.status != .done }) {
+            if same.isLive || same.cues == job.cues { continue }
+            // The subtitle file changed since it was added: the new text takes over.
+            remove(same.id)
+          }
           job.out = Array(repeating: nil, count: job.cues.count)
           jobs.append(job)
           save()
@@ -237,16 +263,11 @@ final class TranslationQueue: ObservableObject {
     url.deletingPathExtension().pathExtension == "translated"
   }
 
-  /// The English name of a language code, to compare codes of different kinds ("cs", "cze", "ces").
-  nonisolated private static func languageName(_ code: String) -> String {
-    ISO639Helper.dictionary[code.lowercased()]?.split(separator: ";").first.map(String.init) ?? code.lowercased()
-  }
-
   nonisolated private static func makeJob(_ url: URL, lang: String, preferred: [String]) throws -> TranslationJob {
-    let wantedNames = preferred.map(languageName)
+    let wantedNames = preferred.map(ISO639Helper.canonicalLanguage)
     let rank = { (code: String?) -> Int in
       guard let code else { return wantedNames.count }
-      return wantedNames.firstIndex(of: languageName(code)) ?? wantedNames.count
+      return wantedNames.firstIndex(of: ISO639Helper.canonicalLanguage(code)) ?? wantedNames.count
     }
     var job: TranslationJob
     if subtitleExtensions.contains(url.pathExtension.lowercased()) {
@@ -313,7 +334,7 @@ final class TranslationQueue: ObservableObject {
   }
 
   func retry(_ id: UUID) {
-    update(id) { $0.status = .waiting; $0.error = "" }
+    update(id) { $0.status = .waiting; $0.error = ""; $0.forgetEmptyChunks() }
     save()
     kick()
   }
@@ -388,8 +409,8 @@ final class TranslationQueue: ObservableObject {
       let engine = TranslationEngine.current
       let lang = start.lang, langName = SubtitleTranslator.languageName(lang)
       let model = engine.isLanguageModel ? try await LanguageModelClient.resolveModel(engine) : ""
-      let googleHelps = engine == .google || Preference.bool(for: .subTranslateGoogleHelp)
-      update(id) { $0.model = model }
+      let googleHelps = engine.googleHelps
+      update(id) { $0.use(engine, model: model) }
 
       if start.cues.isEmpty, let liveInfo {
         let cues = try await Task.detached {
@@ -401,7 +422,8 @@ final class TranslationQueue: ObservableObject {
       guard var job = job(id) else { throw CancellationError() }
       let total = job.cues.count
       let videoURL = liveInfo?.videoURL ?? URL(fileURLWithPath: job.videoPath ?? job.subtitlePath ?? job.name)
-      let output = SubtitleTranslator.outputURL(sourceKey: job.sourceKey, video: videoURL, lang: lang, engine: engine, model: model)
+      let output = SubtitleTranslator.outputURL(sourceKey: job.sourceKey, cues: job.cues, video: videoURL, lang: lang,
+                                                engine: engine, model: model)
       // Exists while the file holds only part of the translation, so an interrupted one is done again next time.
       let marker = output.appendingPathExtension("incomplete")
       let title = SubtitleTranslator.trackTitle(lang: lang, model: engine.isLanguageModel ? model : engine.title)
@@ -414,6 +436,8 @@ final class TranslationQueue: ObservableObject {
         let ready = job.cues.indices.compactMap { i in
           texts[i].map { SubtitleTranslator.Cue(start: job.cues[i].start, end: job.cues[i].end, text: SubtitleTranslator.fromHtml($0)) }
         }
+        // Nothing yet, when the model refused the first chunk: mpv doesn't load an empty file.
+        guard !ready.isEmpty else { return }
         try SubtitleTranslator.writeSRT(ready, to: output)
         guard let player = liveInfo.player, player.info.currentURL == liveInfo.videoURL, player.info.state.active else {
           throw CancellationError()
@@ -488,13 +512,19 @@ final class TranslationQueue: ObservableObject {
             let lines = Array(htmls[start..<min(start + LanguageModelTranslator.chunkLines, total)])
             let before = Array(htmls[max(0, start - LanguageModelTranslator.contextLines)..<start])
             group.addTask {
-              let texts = try await Self.retrying(waits: waits, onWait: { message in
-                await MainActor.run { TranslationQueue.shared.update(id) { $0.retry = message } }
-              }) {
-                try await LanguageModelTranslator.translate(lines, before: before, sheet: sheet, to: langName,
-                                                            engine: engine, model: model)
+              do {
+                let texts = try await Self.retrying(waits: waits, onWait: { message in
+                  await MainActor.run { TranslationQueue.shared.update(id) { $0.retry = message } }
+                }) {
+                  try await LanguageModelTranslator.translate(lines, before: before, sheet: sheet, to: langName,
+                                                              engine: engine, model: model)
+                }
+                return (start, texts)
+              } catch let error as TranslationServiceError where error.isUnusableAnswer {
+                // The model refused these lines, for example for violence. The rest of the file goes on without them.
+                Logger.log("Lines \(start + 1) to \(start + lines.count) left out: \(error.localizedDescription)", level: .warning)
+                return (start, [])
               }
-              return (start, texts)
             }
           }
           while next < min(engine.concurrency, starts.count) { addNext() }
@@ -504,9 +534,13 @@ final class TranslationQueue: ObservableObject {
               job.chunks.append(start)
               job.retry = ""
             }
-            if next < starts.count { addNext() }
             guard let now = self.job(id) else { throw CancellationError() }
             job = now
+            // Nothing usable for the whole file, or for its first three chunks: it isn't the lines, it's the model.
+            if job.out.allSatisfy({ $0 == nil }) && (job.chunks.count >= 3 || job.linesDone == total) {
+              throw TranslationServiceError("\(model) didn't send back the translated lines.")
+            }
+            if next < starts.count { addNext() }
             if !job.isLive { save() }
             // Every few seconds, what the model has done so far replaces Google's lines over the video.
             if liveInfo != nil && (!shown || Date().timeIntervalSince(lastShown) > 5) && job.linesDone < total {
@@ -520,16 +554,22 @@ final class TranslationQueue: ObservableObject {
         job = self.job(id) ?? job
         let gaps = job.out.indices.filter { job.out[$0] == nil }
         if !gaps.isEmpty && googleHelps && google == nil {
-          google = Array(htmls)
           if let filled = try? await SubtitleTranslator.googleTranslateAll(gaps.map { htmls[$0] }, to: lang) {
-            for (n, i) in gaps.enumerated() { google![i] = filled[n] }
+            var texts = htmls
+            for (n, i) in gaps.enumerated() { texts[i] = filled[n] }
+            google = texts
           }
+          // Paused or stopped meanwhile: carry on from here later, rather than finish without these lines.
+          try Task.checkCancellation()
         }
       }
 
       guard let finished = self.job(id) else { throw CancellationError() }
       job = finished
       let texts = job.cues.indices.map { job.out[$0] ?? google?[$0] ?? htmls[$0] }
+      let untranslated = google != nil ? 0 : job.out.indices.filter {
+        job.out[$0] == nil && LanguageModelTranslator.hasWords(htmls[$0])
+      }.count
       var cues = job.cues
       for i in cues.indices { cues[i].text = SubtitleTranslator.fromHtml(texts[i]) }
       try SubtitleTranslator.writeSRT(cues, to: output)
@@ -542,9 +582,11 @@ final class TranslationQueue: ObservableObject {
           SubtitleTranslator.show(output, title: title, lang: lang, player: player, source: liveInfo.track,
                                   placement: liveInfo.placement)
         }
-        player.sendOSD(.custom("Subtitles translated to \(langName)"))
+        let done = "Subtitles translated to \(langName)"
+        player.sendOSD(untranslated == 0 ? .custom(done)
+          : .customWithDetail(done, "\(model) left out \(untranslated) \(untranslated == 1 ? "line" : "lines"), shown in the original."))
       }
-      finish(id, output: output)
+      finish(id, output: output, untranslated: untranslated)
     } catch is CancellationError {
       // Stopped, removed or paused, or the video playing now went first: a file carries on from its chunk later.
       if job(id)?.isLive == true {
@@ -568,7 +610,7 @@ final class TranslationQueue: ObservableObject {
 
   /// A finished translation: the video playing now has it on screen, a file from the queue also gets a copy next to
   /// the original, if that is switched on.
-  private func finish(_ id: UUID, output: URL) {
+  private func finish(_ id: UUID, output: URL, untranslated: Int = 0) {
     guard let job = job(id) else { return }
     if job.isLive {
       remove(id)
@@ -585,7 +627,7 @@ final class TranslationQueue: ObservableObject {
         Logger.log("Cannot save the translation next to \(original): \(error.localizedDescription)", level: .warning)
       }
     }
-    update(id) { $0.status = .done; $0.outputPath = path; $0.retry = "" }
+    update(id) { $0.status = .done; $0.outputPath = path; $0.untranslated = untranslated; $0.retry = "" }
     save()
   }
 
@@ -622,7 +664,8 @@ final class TranslationQueue: ObservableObject {
     let lines = "\(count(job.linesDone)) / \(count(job.cues.count)) lines"
     switch job.status {
     case .done:
-      return "Done · \(count(job.cues.count)) lines" + (job.model.isEmpty ? "" : " · \(job.model)")
+      let left = job.untranslated ?? 0
+      return "Done · \(count(job.cues.count)) lines" + (left > 0 ? " · \(count(left)) not translated" : "") + (job.model.isEmpty ? "" : " · \(job.model)")
     case .error:
       return "Stopped: \(job.error)"
     case .running:

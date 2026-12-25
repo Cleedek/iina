@@ -127,6 +127,8 @@ private struct TranslatorSettingsCard: View {
   @AppStorage(Preference.Key.subTranslateEngine.rawValue) private var engineRaw = TranslationEngine.google.rawValue
   @AppStorage(Preference.Key.subTranslateLang.rawValue) private var langRaw = ""
   @AppStorage(Preference.Key.subTranslateSaveNextToOriginal.rawValue) private var saveNextToOriginal = true
+  /// Changes what the local translator's description says.
+  @AppStorage(Preference.Key.subTranslateLocalGoogleHelp.rawValue) private var localGoogleHelp = false
   /// Bumped when a model is chosen, which is saved outside SwiftUI's knowledge.
   @State private var modelRevision = 0
   @StateObject private var models = ModelList()
@@ -134,7 +136,7 @@ private struct TranslatorSettingsCard: View {
   private var engine: TranslationEngine { TranslationEngine(rawValue: engineRaw) ?? .google }
 
   var body: some View {
-    let _ = modelRevision
+    let _ = (modelRevision, localGoogleHelp)
     VStack(alignment: .leading, spacing: 14) {
       row("Translate to") {
         Picker("", selection: Binding(get: { SubtitleTranslator.targetLanguage },

@@ -405,6 +405,20 @@
 		E3FC31461FE1501E00B9B86F /* PowerSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FC31451FE1501E00B9B86F /* PowerSource.swift */; };
 		E3FEC1332A30400F00CFD845 /* PluginInputManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FEC1322A30400F00CFD845 /* PluginInputManager.swift */; };
 		E3FF5AC02938582F0019CE45 /* JavascriptDevTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FF5ABF2938582F0019CE45 /* JavascriptDevTool.swift */; };
+		A7C3E1F02E5B4D6A00C1F10B /* SubtitleTranslationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E1F02E5B4D6A00C1F108 /* SubtitleTranslationTests.swift */; };
+		A7C3E1F02E5B4D6A00C1F10C /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E1F02E5B4D6A00C1F109 /* TestSupport.swift */; };
+		A7C3E1F02E5B4D6A00C1F10D /* SubtitleTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E1F02E5B4D6A00C1F004 /* SubtitleTranslationEngine.swift */; };
+		A7C3E1F02E5B4D6A00C1F10E /* SubtitleTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E1F02E5B4D6A00C1F002 /* SubtitleTranslator.swift */; };
+		A7C3E1F02E5B4D6A00C1F10F /* TranslationQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E1F02E5B4D6A00C1F008 /* TranslationQueue.swift */; };
+		A7C3E1F02E5B4D6A00C1F110 /* ISO639Helper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8492C2871E7721A600CE5825 /* ISO639Helper.swift */; };
+		A7C3E1F02E5B4D6A00C1F111 /* MPVTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845ABEAB1D4D19C000BFB15B /* MPVTrack.swift */; };
+		A7C3E1F02E5B4D6A00C1F112 /* Regex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A886F21E26CA24008755BB /* Regex.swift */; };
+		A7C3E1F02E5B4D6A00C1F113 /* FFmpegController.m in Sources */ = {isa = PBXBuildFile; fileRef = 84FBCB371EEACDDD0076C77C /* FFmpegController.m */; };
+		A7C3E1F02E5B4D6A00C1F114 /* libavcodec.61.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34ACAB602C142A0400F871A0 /* libavcodec.61.dylib */; };
+		A7C3E1F02E5B4D6A00C1F115 /* libavformat.61.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34ACAB572C142A0400F871A0 /* libavformat.61.dylib */; };
+		A7C3E1F02E5B4D6A00C1F116 /* libavutil.59.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34ACAB582C142A0400F871A0 /* libavutil.59.dylib */; };
+		A7C3E1F02E5B4D6A00C1F117 /* libswscale.8.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 34ACAB432C142A0300F871A0 /* libswscale.8.dylib */; };
+		A7C3E1F02E5B4D6A00C1F118 /* ISO639.strings in Resources */ = {isa = PBXBuildFile; fileRef = 8492C2851E771FB200CE5825 /* ISO639.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2053,6 +2067,10 @@
 		FB011A0421F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/Localizable.strings; sourceTree = "<group>"; };
 		FB011A0621F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/FilterPresets.strings; sourceTree = "<group>"; };
 		FB011A0721F8C04200477551 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = hi; path = hi.lproj/KeyBinding.strings; sourceTree = "<group>"; };
+		A7C3E1F02E5B4D6A00C1F105 /* iinaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iinaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7C3E1F02E5B4D6A00C1F108 /* SubtitleTranslationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleTranslationTests.swift; sourceTree = "<group>"; };
+		A7C3E1F02E5B4D6A00C1F109 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
+		A7C3E1F02E5B4D6A00C1F10A /* iinaTests-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "iinaTests-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2159,6 +2177,17 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7C3E1F02E5B4D6A00C1F103 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7C3E1F02E5B4D6A00C1F114 /* libavcodec.61.dylib in Frameworks */,
+				A7C3E1F02E5B4D6A00C1F115 /* libavformat.61.dylib in Frameworks */,
+				A7C3E1F02E5B4D6A00C1F116 /* libavutil.59.dylib in Frameworks */,
+				A7C3E1F02E5B4D6A00C1F117 /* libswscale.8.dylib in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2679,6 +2708,7 @@
 				E3DE8DCB1FD8166A0021921C /* iina-cli */,
 				E38558882A484A2D0083772D /* iina-plugin */,
 				49542976216C34950058F680 /* OpenInIINA */,
+				A7C3E1F02E5B4D6A00C1F106 /* iinaTests */,
 				84EB1ED71D2F51D3004FA5A1 /* Products */,
 				8461BA641E42344D008BB852 /* Executables */,
 				848290731D95978100C3C76C /* Frameworks */,
@@ -2694,6 +2724,7 @@
 				84EB1ED61D2F51D3004FA5A1 /* IINA.app */,
 				E3DE8DCA1FD8166A0021921C /* iina-cli */,
 				49542973216C34950058F680 /* OpenInIINA.appex */,
+				A7C3E1F02E5B4D6A00C1F105 /* iinaTests.xctest */,
 				E38558872A484A2D0083772D /* iina-plugin */,
 			);
 			name = Products;
@@ -2812,6 +2843,16 @@
 			path = "iina-cli";
 			sourceTree = "<group>";
 		};
+		A7C3E1F02E5B4D6A00C1F106 /* iinaTests */ = {
+			isa = PBXGroup;
+			children = (
+				A7C3E1F02E5B4D6A00C1F108 /* SubtitleTranslationTests.swift */,
+				A7C3E1F02E5B4D6A00C1F109 /* TestSupport.swift */,
+				A7C3E1F02E5B4D6A00C1F10A /* iinaTests-Bridging-Header.h */,
+			);
+			path = iinaTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -2905,6 +2946,23 @@
 			productReference = E3DE8DCA1FD8166A0021921C /* iina-cli */;
 			productType = "com.apple.product-type.tool";
 		};
+		A7C3E1F02E5B4D6A00C1F101 /* iinaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7C3E1F02E5B4D6A00C1F107 /* Build configuration list for PBXNativeTarget "iinaTests" */;
+			buildPhases = (
+				A7C3E1F02E5B4D6A00C1F102 /* Sources */,
+				A7C3E1F02E5B4D6A00C1F103 /* Frameworks */,
+				A7C3E1F02E5B4D6A00C1F104 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = iinaTests;
+			productName = iinaTests;
+			productReference = A7C3E1F02E5B4D6A00C1F105 /* iinaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -2990,6 +3048,7 @@
 				E3DE8DC91FD8166A0021921C /* iina-cli */,
 				E38558862A484A2D0083772D /* iina-plugin */,
 				49542972216C34950058F680 /* OpenInIINA */,
+				A7C3E1F02E5B4D6A00C1F101 /* iinaTests */,
 			);
 		};
 /* End PBXProject section */
@@ -3054,6 +3113,14 @@
 				8418A2F5213F5791003166AC /* OpenURLWindowController.xib in Resources */,
 				8400D5DE1E1AB32A006785F5 /* PrefGeneralViewController.xib in Resources */,
 				8400D5C61E1AB2F1006785F5 /* MainWindowController.xib in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7C3E1F02E5B4D6A00C1F104 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7C3E1F02E5B4D6A00C1F118 /* ISO639.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3335,6 +3402,22 @@
 			files = (
 				E3DE8DCD1FD8166A0021921C /* main.swift in Sources */,
 				E3CB75BB1FD998F5004DB10A /* Regex.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7C3E1F02E5B4D6A00C1F102 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7C3E1F02E5B4D6A00C1F10B /* SubtitleTranslationTests.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F10C /* TestSupport.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F10D /* SubtitleTranslationEngine.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F10E /* SubtitleTranslator.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F10F /* TranslationQueue.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F110 /* ISO639Helper.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F111 /* MPVTrack.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F112 /* Regex.swift in Sources */,
+				A7C3E1F02E5B4D6A00C1F113 /* FFmpegController.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5121,6 +5204,106 @@
 			};
 			name = Release;
 		};
+		A7C3E1F02E5B4D6A00C1F119 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colliderli.iinaTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "iinaTests/iinaTests-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "IINA-Swift.h";
+			};
+			name = Debug;
+		};
+		A7C3E1F02E5B4D6A00C1F11A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colliderli.iinaTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "iinaTests/iinaTests-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "IINA-Swift.h";
+			};
+			name = Release;
+		};
+		A7C3E1F02E5B4D6A00C1F11B /* Beta */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colliderli.iinaTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "iinaTests/iinaTests-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "IINA-Swift.h";
+			};
+			name = Beta;
+		};
+		A7C3E1F02E5B4D6A00C1F11C /* Nightly */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/include",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/deps/lib",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.colliderli.iinaTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_BRIDGING_HEADER = "iinaTests/iinaTests-Bridging-Header.h";
+				SWIFT_OBJC_INTERFACE_HEADER_NAME = "IINA-Swift.h";
+			};
+			name = Nightly;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -5175,6 +5358,17 @@
 				E3DE8DCF1FD8166A0021921C /* Release */,
 				51A0F0F429FA2C65000130CF /* Beta */,
 				51537C7029FA25D000F9A472 /* Nightly */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A7C3E1F02E5B4D6A00C1F107 /* Build configuration list for PBXNativeTarget "iinaTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A7C3E1F02E5B4D6A00C1F119 /* Debug */,
+				A7C3E1F02E5B4D6A00C1F11A /* Release */,
+				A7C3E1F02E5B4D6A00C1F11B /* Beta */,
+				A7C3E1F02E5B4D6A00C1F11C /* Nightly */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -94,9 +94,11 @@ class SubtitleTranslator {
     return "\(video.resolvingSymlinksInPath().absoluteString)|\(file ?? "#s\(streamOrdinal)")"
   }
 
-  /// One file per source, language and translator, so the same translation is never requested twice.
-  static func outputURL(sourceKey: String, video: URL, lang: String, engine: TranslationEngine, model: String) -> URL {
-    let key = "\(sourceKey)|\(engine.rawValue)|\(model)"
+  /// One file per source, language and translator, so the same translation is never requested twice. The subtitles
+  /// themselves are part of it: a subtitle file that was replaced or edited is translated anew.
+  static func outputURL(sourceKey: String, cues: [Cue], video: URL, lang: String, engine: TranslationEngine, model: String) -> URL {
+    let content = cues.map { "\($0.start) \($0.end) \($0.text)" }.joined(separator: "\n")
+    let key = "\(sourceKey)|\(engine.rawValue)|\(model)|\(content)"
     let hash = SHA256.hash(data: Data(key.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
     let name = video.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "/", with: "_")
     return cacheDirURL.appendingPathComponent("\(name).\(hash).\(lang).srt")
@@ -199,10 +201,12 @@ class SubtitleTranslator {
     return cues
   }
 
-  /// FFmpeg reads files as UTF-8. Other files (for example Czech SRT in Windows-1250) need their encoding named.
+  /// FFmpeg reads files as UTF-8. Other files (for example Czech SRT in Windows-1250) need their encoding named, except
+  /// UTF-16 with a byte order mark: FFmpeg recognizes that itself, and naming it would convert the text twice.
   private static func detectEncoding(of url: URL, preferred: String?) throws -> String? {
     let data = try Data(contentsOf: url)
     if String(data: data, encoding: .utf8) != nil { return nil }
+    if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return nil }
     if let preferred, preferred != "auto" { return preferred }
     var converted: NSString?
     let guessed = NSString.stringEncoding(for: data, encodingOptions: nil, convertedString: &converted, usedLossyConversion: nil)
